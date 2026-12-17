@@ -1,0 +1,141 @@
+extends Node
+class_name SfxDirector
+## Wires gameplay signals to the Sfx autoload. Gameplay scripts never call audio directly.
+## Add a new sound: id in SfxCatalog + file from tools/gen_sfx.py + one connect here.
+
+@export var dig_system_path: NodePath = NodePath("../DigSystem")
+@export var player_path: NodePath = NodePath("../Player")
+
+var _sfx: Node
+
+
+func _ready() -> void:
+	_sfx = get_node_or_null("/root/Sfx")
+	if _sfx == null:
+		return
+	var dig := get_node_or_null(dig_system_path) as DigSystem
+	if dig != null:
+		dig.chipped.connect(func(_c: Vector2i, _r: int, _m: int, a: int) -> void: _play(SfxCatalog.dig_sound(a), 0.1))
+		dig.dug.connect(_on_dug)
+		dig.dig_blocked.connect(func(_c: Vector2i, _a: int, _h: int) -> void: _play("dig_blocked", 0.04, 0.0, 220))
+	var player := get_node_or_null(player_path)
+	if player != null:
+		if player.has_signal("jumped"):
+			player.connect("jumped", func(air: bool) -> void: _play("double_jump" if air else "jump", 0.05))
+		if player.has_signal("landed"):
+			player.connect("landed", func(v: float) -> void: _play("land", 0.08, clampf((v - 300.0) / 60.0, -8.0, 4.0)))
+	var st := GameStateStore.get_state()
+	if st != null:
+		st.crafted.connect(func(_id: String) -> void: _play("craft", 0.02))
+		_last_dig_level = st.dig_level
+		_last_hp = st.hp
+		_connect_state(st.dig_level_changed, _on_dig_level)
+		_connect_state(st.skill_learned, _on_upgrade)
+		_connect_state(st.flare_lit, _on_flare)
+		_connect_state(st.rebirth_completed, _on_rebirth)
+		_connect_state(st.prestige_unlock_gained, _on_unlock)
+		_connect_state(st.hp_changed, _on_hp)
+		st.skill_points_changed.connect(_on_skill_points)
+		if st.has_signal("player_hurt"):
+			st.connect("player_hurt", func(_amt: float, _src: String) -> void: _play("hurt", 0.08, 0.0, 120))
+		if st.has_signal("player_died"):
+			st.connect("player_died", func(_src: String) -> void: _play("death", 0.0))
+		if st.has_signal("player_healed"):
+			st.connect("player_healed", func(_amt: float) -> void: _play("heal", 0.02, 0.0, 200))
+	_connect_group_signal("blast_system", "blasted", func(_c: Vector2i, _n: int) -> void: _play("blast", 0.05))
+	_connect_group_signal("line_dig_system", "lined", func(_c: Vector2i, _n: int) -> void: _play("blast", 0.1, -4.0))
+	var core := get_node_or_null("../CorePortal")
+	if core != null and core.has_signal("phase_changed"):
+		core.connect("phase_changed", func(_p: int) -> void: _play("core_hit", 0.0))
+	if core != null and core.has_signal("core_broken"):
+		core.connect("core_broken", func() -> void: _play("core_break", 0.0))
+	_connect_group_signal("falling_blocks", "block_landed", func(_c: Vector2i, a: int) -> void: _play(SfxCatalog.dig_sound(a), 0.12, -6.0, 70))
+	_connect_group_signal("weather_system", "weather_changed", _on_weather)
+	_connect_group_signal("layer_threats", "threat_changed", _on_threat)
+
+
+func _exit_tree() -> void:
+	if _sfx != null:
+		_sfx.call("set_ambient", "")
+
+
+## GameState outlives this scene, so connect methods (auto-disconnected when freed).
+func _connect_state(sig: Signal, cb: Callable) -> void:
+	if not sig.is_connected(cb):
+		sig.connect(cb)
+
+
+func _on_dig_level(level: int) -> void:
+	if level > _last_dig_level:
+		_play("upgrade", 0.0, 0.0, 300)
+	_last_dig_level = level
+
+
+func _on_upgrade() -> void:
+	_play("upgrade", 0.0, 0.0, 300)
+
+
+func _on_flare() -> void:
+	_play("flare", 0.05)
+
+
+func _on_rebirth(_info: Dictionary) -> void:
+	_play("rebirth", 0.0)
+
+
+func _on_unlock(_info: Dictionary) -> void:
+	_play("unlock", 0.0)
+
+
+## Low hull alarm: once, when health drops under the threshold.
+func _on_hp(hp: float, max_hp: float) -> void:
+	var line := max_hp * LOW_HP_FRACTION
+	if hp > 0.0 and hp <= line and _last_hp > line:
+		_play("warn", 0.0)
+	_last_hp = hp
+
+
+func _on_weather(kind: String) -> void:
+	_sfx.call("set_ambient", SfxCatalog.ambient_sound(kind))
+
+
+## Entering a threat layer unprotected beeps; full exposure sounds the alarm.
+func _on_threat(kind: String, _exposure: float, active: bool) -> void:
+	if kind != "":
+		_play("threat" if active else "warn", 0.0, 0.0, 1500)
+
+
+var _last_points: int = -1
+var _last_dig_level: int = 0
+var _last_hp: float = 0.0
+const LOW_HP_FRACTION := 0.3
+## Dig combo: quick consecutive breaks climb in pitch (FXLibrary.COMBO_*).
+var _combo: int = 0
+var _last_break_ms: int = -100000
+
+
+func _on_dug(_cell: Vector2i, _ore: int, atlas_x: int) -> void:
+	var now := Time.get_ticks_msec()
+	_combo = _combo + 1 if now - _last_break_ms <= FXLibrary.COMBO_WINDOW_MS else 0
+	_last_break_ms = now
+	var step := float(mini(_combo, FXLibrary.COMBO_MAX_STEPS))
+	_sfx.call("play", SfxCatalog.break_sound(atlas_x), 0.03, 0.0, 25, 1.0 + FXLibrary.COMBO_PITCH_STEP * step)
+
+
+func _on_skill_points(points: int) -> void:
+	if _last_points >= 0 and points > _last_points:
+		_play("level_up", 0.0)
+	_last_points = points
+
+
+func _connect_group_signal(group: String, sig: String, cb: Callable) -> void:
+	var n := get_tree().get_first_node_in_group(group)
+	if n == null:
+		var by_name := {"blast_system": "../BlastSystem", "line_dig_system": "../LineDigSystem", "falling_blocks": "../FallingBlockSystem"}
+		n = get_node_or_null(str(by_name.get(group, "")))
+	if n != null and n.has_signal(sig):
+		n.connect(sig, cb)
+
+
+func _play(id: String, pitch_var: float = 0.06, vol: float = 0.0, gap_ms: int = 25) -> void:
+	_sfx.call("play", id, pitch_var, vol, gap_ms)

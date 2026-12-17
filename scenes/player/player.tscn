@@ -1,0 +1,88 @@
+[gd_scene format=4 uid="uid://c2nrmp8787d5i"]
+
+[ext_resource type="Script" uid="uid://bnt360tj511sx" path="res://scripts/player/player.gd" id="1_player"]
+[ext_resource type="Shader" uid="uid://cadnte8s5ipk7" path="res://addons/lit/shaders/receiver/lit_receiver_fast.gdshader" id="2_p47bc"]
+[ext_resource type="Texture2D" path="res://art/player/robot_sheet.png" id="2_tex"]
+[ext_resource type="Script" uid="uid://drrhypxeb6nsg" path="res://addons/lit/nodes/lit_sprite_2d.gd" id="3_lit"]
+[ext_resource type="Script" uid="uid://cpa2qb3trjq4k" path="res://addons/lit/nodes/lit_point_light_2d.gd" id="4_lamp"]
+[ext_resource type="Script" uid="uid://bnvd36uj6yfcj" path="res://scripts/player/held_item.gd" id="5_held"]
+[ext_resource type="Script" path="res://scripts/player/headlamp.gd" id="9_headlamp"]
+[ext_resource type="Script" uid="uid://u3ftlhyqb5g1" path="res://scripts/player/dig_drone.gd" id="6_drone"]
+[ext_resource type="Script" path="res://scripts/player/player_juice.gd" id="7_juice"]
+[ext_resource type="Script" path="res://scripts/player/robot_animator.gd" id="8_anim"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_75vfm"]
+shader = ExtResource("2_p47bc")
+shader_parameter/emissive_strength = 0.0
+shader_parameter/receiver_mask = 1
+shader_parameter/self_shadow = false
+shader_parameter/self_rect_count = 0
+shader_parameter/self_rects = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/specular_strength = 0.5
+shader_parameter/specular_k = 32.0
+shader_parameter/has_specular_map = false
+shader_parameter/metallic_value = 0.0
+shader_parameter/roughness_value = 1.0
+shader_parameter/shadow_steps = 64
+shader_parameter/shadow_min_step = 0.2
+shader_parameter/shadow_ramp = 0.0
+shader_parameter/directional_horizontal_scale = 32.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
+size = Vector2(10, 16)
+
+[node name="Player" type="CharacterBody2D" unique_id=1347991471 groups=["dig_noise", "player"]]
+z_index = 5
+floor_snap_length = 4.0
+script = ExtResource("1_player")
+dig_system_path = NodePath("../DigSystem")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=438397678]
+material = SubResource("ShaderMaterial_75vfm")
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_tex")
+offset = Vector2(0, -4)
+hframes = 6
+vframes = 8
+script = ExtResource("3_lit")
+lit_version = "1.1.6"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=191310213]
+shape = SubResource("RectangleShape2D_player")
+
+[node name="Lamp" type="Node2D" parent="." unique_id=534935093]
+script = ExtResource("4_lamp")
+lit_version = "1.1.6"
+color = Color(1, 0.8, 0.53333336, 1)
+energy = 0.85
+range = 136.0
+
+[node name="DigParticles" type="GPUParticles2D" parent="." unique_id=616214971]
+emitting = false
+amount = 12
+lifetime = 0.35
+one_shot = true
+explosiveness = 0.9
+
+[node name="HeldItem" type="Node2D" parent="." unique_id=491274939]
+z_index = 6
+script = ExtResource("5_held")
+
+[node name="Headlamp" type="Node2D" parent="."]
+position = Vector2(0, -6)
+script = ExtResource("9_headlamp")
+lit_version = "1.1.6"
+color = Color(1, 0.86, 0.6, 1)
+range = 168.0
+spot_angle = 26.0
+spot_softness = 0.55
+
+[node name="DigDrone" type="Node2D" parent="." unique_id=1483297142]
+z_index = 7
+script = ExtResource("6_drone")
+
+[node name="Juice" type="Node2D" parent="."]
+script = ExtResource("7_juice")
+
+[node name="Animator" type="Node" parent="."]
+script = ExtResource("8_anim")

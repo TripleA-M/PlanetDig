@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CaveGenerationSettings" format=3 uid="uid://dbu7pbt8mvgnx"]
+
+[ext_resource type="Script" uid="uid://bmb6m4dfvsjrp" path="res://scripts/world/cave_generator/cave_generation_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+seed_salt = 13344706
+systems_per_256_width = 1
+max_branch_depth = 7
+branch_probability = 0.5
+loop_probability = 0.15
+shaft_chance = 0.2
+tunnel_width_max = 2
+large_room_radius = Vector2i(5, 7)
+ca_iterations = 2
+wall_ore_chance = 0.08

@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="PhantomCameraNoise2D" format=3 uid="uid://dr4d7mr6cvmh2"]
+
+[ext_resource type="Script" uid="uid://dimvdouy8g0sv" path="res://addons/phantom_camera/scripts/resources/phantom_camera_noise_2d.gd" id="1_67wfw"]
+
+[resource]
+script = ExtResource("1_67wfw")
+amplitude = 8.0
+frequency = 12.0

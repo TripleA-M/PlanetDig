@@ -1,0 +1,43 @@
+# Godot 4+
+.godot/
+/android/
+
+# Godot AI plugin update cache
+addons/.godot_ai_update/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*~
+*.swp
+.vscode/
+.idea/
+
+# Build / export output
+/build/
+/exports/
+*.exe
+*.pck
+*.zip
+
+# .NET (unused; ignore if generated later)
+.mono/
+data_*/
+*.csproj
+*.sln
+
+# Personal / machine-local files: never commit
+.env
+.env.*
+*.log
+*.bak
+__pycache__/
+*.pyc
+.claude/
+.mcp.json
+/gddraw/
+/saves/
+slot_*.json
+export_credentials.cfg
+*.keystore
