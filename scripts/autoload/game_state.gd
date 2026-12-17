@@ -219,6 +219,8 @@ var season_elapsed_sec: float = 0.0
 
 ## Auto-save / run resume.
 var _save_dirty: bool = false
+## Set by DataReset so nothing writes the erased data back while the game closes.
+var saving_blocked: bool = false
 var _autosave_accum: float = 0.0
 var _loading_save: bool = false
 var _resume_player_pos: Vector2 = Vector2.ZERO
@@ -335,7 +337,7 @@ func request_save(reason: String = "dirty", immediate: bool = false) -> void:
 
 
 func flush_save(reason: String = "manual") -> void:
-	if _loading_save or _tests_running():
+	if saving_blocked or _loading_save or _tests_running():
 		return
 	_capture_player_position()
 	_pull_world_changes_from_scene()

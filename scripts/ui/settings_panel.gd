@@ -14,6 +14,10 @@ var _weather: CheckButton
 var _tips: CheckButton
 var _build_mode: CheckButton
 var _back: Button
+var _reset: Button
+var _reset_armed: bool = false ## the first press only asks
+
+const RESET_TEXT := "Reset all data"
 
 
 ## Apply saved volume, fullscreen and FX choices (call once at boot).
@@ -82,6 +86,13 @@ func _ready() -> void:
 		{"action": "ui_up"}, {"action": "ui_down"}, "choose   ",
 		{"action": "ui_left"}, {"action": "ui_right"}, "adjust",
 	]))
+	_reset = Button.new()
+	_reset.custom_minimum_size = Vector2(0, 48)
+	_reset.pressed.connect(_on_reset_pressed)
+	_reset.focus_exited.connect(_disarm_reset)
+	v.add_child(_reset)
+	_disarm_reset()
+
 	_back = Button.new()
 	_back.text = "Back"
 	_back.custom_minimum_size = Vector2(0, 48)
@@ -91,6 +102,7 @@ func _ready() -> void:
 	var chain: Array = [_vol, _fx, _fullscreen, _weather, _tips]
 	if _build_mode.visible:
 		chain.append(_build_mode)
+	chain.append(_reset)
 	chain.append(_back)
 	DigMenuChrome.wire_vertical_focus(chain)
 	## Sliders keep left/right for adjusting.
@@ -102,6 +114,7 @@ func _ready() -> void:
 
 
 func open() -> void:
+	_disarm_reset()
 	_vol.value = 0.0 if AudioServer.is_bus_mute(0) else db_to_linear(AudioServer.get_bus_volume_db(0))
 	_fx.value = FXLibrary.get_fx_intensity()
 	_fullscreen.set_pressed_no_signal(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -119,6 +132,22 @@ func close() -> void:
 	_save()
 	visible = false
 	closed.emit()
+
+
+## Erasing needs a second press, like overwriting a save slot.
+func _on_reset_pressed() -> void:
+	if not _reset_armed:
+		_reset_armed = true
+		_reset.text = "Erase every save and setting? Press again."
+		_reset.add_theme_color_override("font_focus_color", DigTokens.DANGER.lightened(0.25))
+		return
+	DataReset.erase_and_restart(get_tree())
+
+
+func _disarm_reset() -> void:
+	_reset_armed = false
+	_reset.text = RESET_TEXT
+	_reset.remove_theme_color_override("font_focus_color")
 
 
 func _save() -> void:
