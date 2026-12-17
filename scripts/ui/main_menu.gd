@@ -30,6 +30,8 @@ var _armed_slot: int = -1 ## filled slot waiting for a second press before overw
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	## The project keeps its old name (it decides the save folder); players see the game's name.
+	get_window().title = "Planet Dig"
 	SettingsPanel.apply_saved()
 	_build()
 	_refresh_continue()
