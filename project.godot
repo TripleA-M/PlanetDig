@@ -19,7 +19,7 @@ config/name="GoDigHelpYourRig"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/show_image=false
-config/icon="res://icon.svg"
+config/icon="res://art/app/icon.png"
 boot_splash+/general/run_in_editor_playtest=false
 boot_splash+/timing/minimum_display_time_seconds=0.1
 
@@ -632,6 +632,7 @@ recall={
 
 textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
+textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
