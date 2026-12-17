@@ -16,6 +16,7 @@ ss2d/version="3.3.2"
 [application]
 
 config/name="GoDigHelpYourRig"
+config/name.macos="Planet Dig"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/show_image=false
