@@ -198,6 +198,8 @@ var heat_resist: float = 0.0
 var home_biome_id: String = SurfaceBiomeCatalog.FOREST
 var crash_biome_id: String = SurfaceBiomeCatalog.FOREST
 var current_surface_biome: String = SurfaceBiomeCatalog.FOREST
+## Surface biomes this slot has entered (kept across rebirths).
+var seen_biomes: PackedStringArray = PackedStringArray()
 ## Hazards hurting the rig right now ("heat", "cold", "toxic"); set by the layer threat owner.
 var active_threats: PackedStringArray = PackedStringArray()
 ## Weather at the rig right now (WeatherSystem writes it; clear underground). Not saved.
@@ -479,8 +481,6 @@ func discover_item(id: String) -> void:
 	discovered[id] = true
 	if not _loading_save:
 		item_discovered.emit(id)
-		if not _tests_running():
-			FoundLedger.record(id)
 
 
 func can_afford(costs: Dictionary) -> bool:
@@ -655,11 +655,11 @@ func slot_summary(slot: int) -> Dictionary:
 	var season := str(d.get("season_id", "")).strip_edges()
 	var home := str(d.get("home_biome_id", "")).strip_edges()
 	var detail_parts: PackedStringArray = []
-	detail_parts.append("Rebirth %d · Dig Lv %d" % [rebirths, dig_lv])
+	## Menus stay terse: home biome, plus cycle once reborn. No levels or weather.
 	if not home.is_empty():
-		detail_parts.append(home.replace("_", " "))
-	if not season.is_empty():
-		detail_parts.append(season.capitalize())
+		detail_parts.append(home.capitalize())
+	if rebirths > 0:
+		detail_parts.append("Cycle %d" % (rebirths + 1))
 	return {
 		"empty": false,
 		"slot": slot,
@@ -670,7 +670,7 @@ func slot_summary(slot: int) -> Dictionary:
 		"season_id": season,
 		"home_biome_id": home,
 		"saved_at": int(d.get("saved_at", 0)),
-		"label": "World %d · seed %s" % [wl, str(seed_v) if seed_v != 0 else "—"],
+		"label": "Logged",
 		"detail": " · ".join(detail_parts),
 	}
 
@@ -963,6 +963,15 @@ func advance_season() -> String:
 	season_elapsed_sec = 0.0
 	season_changed.emit(season_id)
 	return season_id
+
+
+## True only the first time this slot enters the biome.
+func mark_biome_seen(biome_id: String) -> bool:
+	if biome_id == "" or seen_biomes.has(biome_id):
+		return false
+	seen_biomes.append(biome_id)
+	request_save("biome", false)
+	return true
 
 
 func surface_biome_pool() -> Array[String]:
@@ -1350,6 +1359,7 @@ func _build_save_dict() -> Dictionary:
 		"season_id": SeasonCatalog.normalize(season_id),
 		"season_elapsed_sec": season_elapsed_sec,
 		"discovered_items": _sorted_discovered(),
+		"seen_biomes": Array(seen_biomes),
 		"saved_at": Time.get_unix_time_from_system(),
 		"run": {
 			"dig_level": dig_level,
@@ -1528,6 +1538,11 @@ func _apply_save_dict(data: Dictionary) -> void:
 	if typeof(disc) == TYPE_ARRAY:
 		for x in disc as Array:
 			discover_item(str(x))
+	seen_biomes = PackedStringArray()
+	var sb: Variant = data.get("seen_biomes", [])
+	if typeof(sb) == TYPE_ARRAY:
+		for x in sb as Array:
+			seen_biomes.append(str(x))
 	_apply_run_save(data.get("run", {}))
 	var scrubbed_shaft := scrub_legacy_access_shaft_holes()
 	_loading_save = false
@@ -1658,6 +1673,7 @@ func begin_new_game(slot: int = -1) -> void:
 	rebirth_picks = PackedStringArray()
 	bench_level = 0
 	discovered = {}
+	seen_biomes = PackedStringArray()
 	core_shards = 0
 	world_essence = 0
 	last_essence_world_level = -1

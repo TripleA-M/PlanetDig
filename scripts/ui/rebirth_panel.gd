@@ -136,13 +136,12 @@ func _build_select_page() -> void:
 
 	_page_select.add_child(DigMenuChrome.category_header("CHOOSE ONE PERMANENT"))
 	_select_hint = DigMenuChrome.muted_caption(
-		"Select a permanent, then Continue."
+		"SELECT ONE."
 	)
 	_select_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_page_select.add_child(_select_hint)
 	_page_select.add_child(DigMenuChrome.prompt_caption([
-		{"action": "ui_accept"}, " confirm choice  ·  ",
-		{"action": "ui_cancel"}, " backs confirm only",
+		{"action": "ui_accept"}, " select",
 	]))
 
 	## Compact 2-col grid — 8 options fit without scroll at 1080p.
@@ -159,7 +158,7 @@ func _build_select_page() -> void:
 	footer.add_theme_constant_override("separation", DigTokens.SPACE_SM)
 	_page_select.add_child(footer)
 	_continue_btn = Button.new()
-	_continue_btn.text = "Continue to confirm…"
+	_continue_btn.text = "Continue"
 	_continue_btn.disabled = true
 	_continue_btn.focus_mode = Control.FOCUS_ALL
 	_continue_btn.pressed.connect(_on_continue_to_confirm)
@@ -184,7 +183,7 @@ func _build_confirm_page() -> void:
 	_page_confirm.add_child(_confirm_body)
 
 	var warn := DigMenuChrome.muted_caption(
-		"Run inventory + skill tree reset. Meta permanents keep. New map generates."
+		"CARGO AND SKILLS RESET. PERMANENTS HOLD. IRREVERSIBLE."
 	)
 	warn.add_theme_color_override("font_color", DigTokens.WARNING)
 	_page_confirm.add_child(warn)
@@ -372,17 +371,13 @@ func _fill_confirm_body() -> void:
 		unlock_line = "\nJust unlocked: [color=#8cc9d9]%s[/color]" % str(e.get("name", state.last_unlock_id))
 	_confirm_body.text = (
 		"[b]Permanent[/b]\n[color=#f2c86e]%s[/color]\n%s\n\n"
-		+ "[b]Core[/b]\nWorld %d · Rebirths %d → %d · Map ~%d×%d\n"
-		+ "Shards %d · Essence %d%s\n\n"
-		+ "[color=#e0a050]This cannot be undone for the current run.[/color]"
+		+ "[b]Core[/b]\nCycle %d → %d\n"
+		+ "Shards %d · Essence %d%s"
 	) % [
 		name,
 		desc,
-		state.world_level,
-		state.rebirth_count,
 		state.rebirth_count + 1,
-		state.world_width_tiles,
-		state.world_height_tiles,
+		state.rebirth_count + 2,
 		state.core_shards,
 		state.world_essence,
 		unlock_line,
@@ -393,23 +388,16 @@ func _refresh() -> void:
 	var state := GameStateStore.get_state()
 	if state == null or _core_label == null:
 		return
-	_core_label.text = (
-		"World %d  ·  Rebirths %d  ·  Map ~%d×%d\nCore shards %d  ·  World essence %d  ·  Resource tier %d"
-	) % [
-		state.world_level,
-		state.rebirth_count,
-		state.world_width_tiles,
-		state.world_height_tiles,
-		state.core_shards,
-		state.world_essence,
-		state.resource_tier,
+	## Only what can be spent; no world, map size or tier readouts.
+	_core_label.text = "Cycle %d  ·  Core shards %d  ·  Essence %d" % [
+		state.rebirth_count + 1, state.core_shards, state.world_essence
 	]
 	var unlock_bit := ""
 	if state.last_unlock_id != "":
 		var e := WorldUnlockCatalog.entry_by_id(state.last_unlock_id)
 		unlock_bit = "Unlock kept: %s. " % str(e.get("name", state.last_unlock_id))
 	_reward_label.text = (
-		"%sSeason advances. Run bag + skill SP/tree clear. Meta permanents persist. New crater map."
+		"%sSEASON ADVANCES. CARGO AND SKILLS RESET. PERMANENTS HOLD."
 		% unlock_bit
 	)
 	_owned_label.text = _owned_summary(state)

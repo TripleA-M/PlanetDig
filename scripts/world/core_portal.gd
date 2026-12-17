@@ -240,18 +240,22 @@ func _refresh_label() -> void:
 		return
 	var state := GameStateStore.get_state()
 	var stable := state != null and state.resonance_stable_left > 0.0
+	## Pips, not numbers.
 	match _phase:
 		PHASE_SHELL:
-			_label.text = "CORE P1 %d/%d · Space" % [_hp, phase_hp]
+			_label.text = "CORE  " + _pips(_hp, phase_hp)
 		PHASE_REGEN:
-			if stable:
-				_label.text = "CORE P2 %d/%d · stable" % [_hp, phase_hp]
-			else:
-				_label.text = "CORE P2 %d/%d · charge/Space" % [_hp, phase_hp]
+			_label.text = "CORE  " + _pips(_hp, phase_hp) + ("  STABLE" if stable else "  UNSTABLE")
 		PHASE_WEAK:
-			_label.text = "CORE P3 weak %d/%d · Space" % [_weak_hits, weak_hits_needed]
-	if OS.is_debug_build() and not _broken:
+			_label.text = "CORE  " + _pips(weak_hits_needed - _weak_hits, weak_hits_needed)
+	if BuildMode.enabled() and not _broken:
 		_label.text += " · F10"
+
+
+static func _pips(left: int, total: int) -> String:
+	var n := 8
+	var on := clampi(int(ceil(float(left) / float(maxi(total, 1)) * n)), 0, n)
+	return "[" + "|".repeat(on) + ".".repeat(n - on) + "]"
 
 
 func _open_rebirth() -> void:

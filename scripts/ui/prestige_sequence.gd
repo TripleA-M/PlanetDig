@@ -103,11 +103,8 @@ func _build() -> void:
 	_unlock_body.add_theme_color_override("font_color", DigTokens.TEXT_PRIMARY)
 	v.add_child(_unlock_body)
 
-	var ph := DigMenuChrome.muted_caption("PLACEHOLDER unlock art · FXLibrary flash")
-	v.add_child(ph)
-
 	_continue_btn = Button.new()
-	_continue_btn.text = "Continue to prestige…"
+	_continue_btn.text = "Continue"
 	_continue_btn.focus_mode = Control.FOCUS_ALL
 	_continue_btn.pressed.connect(_on_unlock_continue)
 	v.add_child(_continue_btn)
@@ -138,12 +135,8 @@ func _show_unlock_popup() -> void:
 		_pending_unlock = {"name": "?", "desc": "", "world_level": 0}
 	_label.visible = false
 	_unlock_title.text = str(_pending_unlock.get("name", "Unlock"))
-	_unlock_body.text = "World %d\n%s\n\n+Core shards · Essence %d / Shards %d" % [
-		int(_pending_unlock.get("world_level", 0)),
-		str(_pending_unlock.get("desc", "")),
-		int(_pending_unlock.get("world_essence", 0)),
-		int(_pending_unlock.get("core_shards", 0)),
-	]
+	## Terse: what was found, nothing more. Shard and essence totals live on the rebirth screen.
+	_unlock_body.text = str(_pending_unlock.get("desc", ""))
 	_unlock_panel.visible = true
 	_continue_btn.grab_focus()
 

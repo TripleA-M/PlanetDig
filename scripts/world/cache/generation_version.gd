@@ -3,7 +3,7 @@ class_name GenerationVersion
 ## Bump when cave/strata/chunk binary formats or gen rules change.
 
 
-const WORLD_GEN_VERSION := 14 ## Deeper, wider biomes; layers shrink going down.
+const WORLD_GEN_VERSION := 18 ## Fewer dirt ore veins (re-cut stale v17 chunks).
 
 
 static func matches(stored: int) -> bool:

@@ -194,9 +194,7 @@ func _refresh() -> void:
 
 func _fill_run(state: GameStateStore) -> void:
 	_counter.text = "SP %d" % state.skill_points
-	_info.text = "Skill points come from ore (%d/25 to the next). Run skills reset on rebirth." % (
-		state.skill_ore_progress
-	)
+	_info.text = "Ore to next SP: %d/25. Resets on rebirth." % state.skill_ore_progress
 	for e in RunSkillCatalog.ENTRIES:
 		var id := str(e["id"])
 		var status := "1 SP"
@@ -216,7 +214,7 @@ func _fill_run(state: GameStateStore) -> void:
 
 func _fill_perm(state: GameStateStore) -> void:
 	_counter.text = "Shards %d · Essence %d" % [state.core_shards, state.world_essence]
-	_info.text = "Bought with core shards and essence from breaking the Core. Kept forever."
+	_info.text = "Core salvage. Permanent."
 	for e in MetaSpendCatalog.entries():
 		var id := str(e.get("id", ""))
 		var shard := int(e.get("shard_cost", 0))
@@ -235,8 +233,10 @@ func _fill_perm(state: GameStateStore) -> void:
 	for opt in state.rebirth_options():
 		if state.rebirth_picks.has(str(opt["id"])):
 			perks.append(str(opt["name"]))
-	_list.add_child(DigMenuChrome.category_header("Rebirth perks (random pick each rebirth)"))
-	var lab := DigMenuChrome.muted_caption(", ".join(perks) if not perks.is_empty() else "None yet")
+	if perks.is_empty():
+		return
+	_list.add_child(DigMenuChrome.category_header("Rebirth perks"))
+	var lab := DigMenuChrome.muted_caption(", ".join(perks))
 	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list.add_child(lab)
 

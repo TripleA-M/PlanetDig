@@ -122,32 +122,3 @@ static func emissive(a: int) -> Dictionary:
 			return {"color": ArtPalette.tone("gold", 2), "energy": 0.3, "range": 40.0}
 		_:
 			return {}
-
-
-## Depth-gauge swatch per primary layer tile.
-static func gauge_color(a: int) -> Color:
-	match a:
-		W.DIRT, W.GRASS, W.MUD:
-			return Color(0.42, 0.27, 0.16)
-		W.STONE, W.SANDSTONE:
-			return Color(0.42, 0.44, 0.48)
-		W.DEEP_STONE:
-			return Color(0.24, 0.26, 0.36)
-		W.CRYSTAL, W.PRISM_CRUST:
-			return Color(0.3, 0.62, 0.8)
-		W.DIAMOND:
-			return Color(0.75, 0.92, 1.0)
-		W.IRON_ROCK:
-			return Color(0.55, 0.36, 0.26)
-		W.SCRAP_SEAM:
-			return Color(0.5, 0.5, 0.48)
-		W.TOXIC_ROCK:
-			return Color(0.35, 0.62, 0.2)
-		W.MAGMA_SEAM, W.MAGMA_ROCK:
-			return Color(0.85, 0.32, 0.1)
-		W.ICE, W.SNOW:
-			return Color(0.6, 0.82, 0.95)
-		W.VOID, W.VOID_SOIL:
-			return Color(0.4, 0.2, 0.6)
-		_:
-			return Color(0.35, 0.33, 0.32)

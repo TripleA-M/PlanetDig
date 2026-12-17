@@ -18,11 +18,9 @@ var _open: bool = false
 
 ## Inventory column
 var _inv_tabs: HBoxContainer
-var _search: LineEdit
 var _grid: GridContainer
 var _item_tip: RichTextLabel
 var _inv_cat: String = ItemCatalog.CAT_ALL
-var _search_query: String = ""
 var _selected_item_id: String = ""
 var _prev_counts: Dictionary = {}
 var _new_until: Dictionary = {} ## item_id -> Time.get_ticks_msec() expiry
@@ -34,6 +32,7 @@ var _recipe_scroll: ScrollContainer
 var _preview_name: Label
 var _preview_desc: Label
 var _preview_mats: RichTextLabel
+var _mats_hdr: Control
 var _craft_btn: Button
 var _upgrade_row: HBoxContainer
 var _craft_tab: String = Crafting.TAB_ALL
@@ -239,13 +238,6 @@ func _build_inventory_column() -> Control:
 		b.set_meta("inv_cat", cat)
 		_inv_tabs.add_child(b)
 
-	_search = LineEdit.new()
-	_search.placeholder_text = "Filter items…"
-	_search.clear_button_enabled = true
-	_search.focus_mode = Control.FOCUS_ALL
-	_search.text_changed.connect(_on_search_changed)
-	col.add_child(_search)
-
 	## Scroll allowed only for inventory/craft overflow at 1080p.
 	var grid_scroll := ScrollContainer.new()
 	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -279,7 +271,7 @@ func _build_inventory_column() -> Control:
 	_item_tip.focus_mode = Control.FOCUS_NONE
 	_item_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_item_tip.add_theme_font_size_override("normal_font_size", DigTokens.FONT_CAPTION)
-	_item_tip.text = "[color=#a89888]Hover or select a slot.[/color]"
+	_item_tip.text = "[color=#a89888]Select a slot.[/color]"
 	tip_margin.add_child(_item_tip)
 
 	return col
@@ -366,8 +358,9 @@ func _build_craft_column() -> Control:
 	_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(_preview_desc)
 
-	var mats_hdr := DigMenuChrome.category_header("MATERIALS")
-	pv.add_child(mats_hdr)
+	_mats_hdr = DigMenuChrome.category_header("MATERIALS")
+	_mats_hdr.visible = false
+	pv.add_child(_mats_hdr)
 
 	_preview_mats = RichTextLabel.new()
 	_preview_mats.bbcode_enabled = true
@@ -413,11 +406,6 @@ func _on_craft_tab(tab: String) -> void:
 	_rebuild_recipe_list()
 	_refresh_recipes()
 	_focus_craft(_selected_recipe_id)
-
-
-func _on_search_changed(q: String) -> void:
-	_search_query = q.strip_edges().to_lower()
-	_refresh_grid()
 
 
 func _snapshot_counts(state: GameStateStore) -> void:
@@ -587,15 +575,12 @@ func _refresh_grid() -> void:
 			continue
 		if not ItemCatalog.matches_category(sid, _inv_cat):
 			continue
-		var dname := ItemCatalog.display_name(sid)
-		if _search_query != "" and not dname.to_lower().contains(_search_query) and not sid.contains(_search_query):
-			continue
 		var is_new := int(_new_until.get(sid, 0)) > now
 		_grid.add_child(_make_item_slot(sid, n, is_new))
 		shown += 1
 	if shown == 0:
 		var empty := Label.new()
-		empty.text = "(empty — dig & loot)"
+		empty.text = "EMPTY."
 		empty.add_theme_color_override("font_color", DigTokens.TEXT_DIM)
 		empty.add_theme_font_size_override("font_size", DigTokens.FONT_CAPTION)
 		_grid.add_child(empty)
@@ -751,12 +736,14 @@ func _refresh_preview() -> void:
 		_preview_name.text = "Select a recipe"
 		_preview_desc.text = ""
 		_preview_mats.text = ""
+		_mats_hdr.visible = false
 		_craft_btn.disabled = true
 		_craft_btn.text = "Craft"
 		return
 	var recipe := Crafting.recipe_by_id(_selected_recipe_id)
 	if recipe.is_empty():
 		return
+	_mats_hdr.visible = true
 	_preview_name.text = str(recipe.get("name", _selected_recipe_id))
 	_preview_desc.text = str(recipe.get("desc", ""))
 	var costs: Dictionary = Crafting.scaled_costs(state, recipe)
@@ -795,7 +782,11 @@ func _refresh_upgrade_path() -> void:
 		c.queue_free()
 	var state := GameStateStore.get_state()
 	var cur := state.dig_level if state else 0
-	var path := Crafting.tool_upgrade_path()
+	## Only owned tiers and the next one: later tools stay unknown until reached.
+	var path: Array = []
+	for node_info in Crafting.tool_upgrade_path():
+		if int((node_info as Dictionary).get("tool_level", 0)) <= cur + 1:
+			path.append(node_info)
 	for i in path.size():
 		var node_info: Dictionary = path[i]
 		var tier: int = int(node_info.get("tool_level", 0))
@@ -805,7 +796,7 @@ func _refresh_upgrade_path() -> void:
 			sb.modulate_color = Color(0.75, 1.0, 0.7)
 		chip.add_theme_stylebox_override("panel", sb)
 		var lbl := Label.new()
-		lbl.text = str(node_info.get("name", "?"))
+		lbl.text = str(node_info.get("name", "?")) if tier <= cur else "?"
 		lbl.add_theme_font_size_override("font_size", DigTokens.FONT_MICRO)
 		if tier == cur:
 			lbl.add_theme_color_override("font_color", DigTokens.BRASS_HOT)
@@ -821,15 +812,3 @@ func _refresh_upgrade_path() -> void:
 			arrow.add_theme_color_override("font_color", DigTokens.TEXT_DIM)
 			arrow.add_theme_font_size_override("font_size", DigTokens.FONT_CAPTION)
 			_upgrade_row.add_child(arrow)
-
-	## Meta status strip
-	if state != null:
-		var meta := Label.new()
-		meta.text = "  ·  %s · Res tier %d · Rebirths %d" % [
-			state.dig_tool_name(), state.resource_tier, state.rebirth_count
-		]
-		meta.add_theme_font_size_override("font_size", DigTokens.FONT_MICRO)
-		meta.add_theme_color_override("font_color", DigTokens.TEXT_MUTED)
-		meta.clip_text = true
-		meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_upgrade_row.add_child(meta)

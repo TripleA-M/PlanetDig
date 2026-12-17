@@ -354,7 +354,14 @@ static func layer_id_for_cell_y(y: int, surface_y: int = SURFACE_Y) -> String:
 	var d := y - surface_y
 	if d <= 0:
 		return ""
-	return StrataLayerCatalog.layer_at_depth(d, active_strata_layers(), active_world_height(), surface_y)
+	## Raw stack on purpose: layer_at_depth sanitises once per distinct stack.
+	var state := GameStateStore.get_state()
+	var layers: PackedStringArray = (
+		state.strata_layers
+		if state != null and state.strata_layers.size() >= 2
+		else StrataLayerCatalog.default_layers()
+	)
+	return StrataLayerCatalog.layer_at_depth(d, layers, active_world_height(), surface_y)
 
 
 static func stratum_for_y(y: int, surface_y: int = SURFACE_Y) -> int:

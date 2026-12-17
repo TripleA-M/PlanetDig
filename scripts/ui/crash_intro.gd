@@ -85,12 +85,16 @@ func _build() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.clip_contents = true
 	add_child(_root)
 
-	## Opaque pixel sky so gameplay never shows through.
+	## Opaque pixel sky so gameplay never shows through; bleeds past the edges so the
+	## re-entry shake (up to 7 px) never uncovers the world behind it.
 	_sky = Control.new()
-	_sky.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sky.offset_left = -16.0
+	_sky.offset_top = -16.0
+	_sky.offset_right = 16.0
+	_sky.offset_bottom = 16.0
 	_sky.mouse_filter = Control.MOUSE_FILTER_STOP
 	_sky.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sky.draw.connect(_draw_sky)
@@ -111,6 +115,8 @@ func _build() -> void:
 	_caption.add_theme_color_override("font_outline_color", ArtPalette.OUTLINE)
 	_caption.add_theme_constant_override("outline_size", 8)
 	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	## Above the falling rig (z 5) so its path never hides a line.
+	_caption.z_index = 10
 	_root.add_child(_caption)
 
 	var skip := DigMenuChrome.prompt_caption([{"action": "action"}, "skip"])

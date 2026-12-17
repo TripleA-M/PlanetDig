@@ -37,6 +37,7 @@ static func secondary_entries(biome_id: String) -> Array:
 			]
 		SurfaceBiomeCatalog.TUNDRA:
 			return [
+				{"id": ItemCatalog.SCRAP, "chance": 0.06, "amount": 1},
 				{"id": ItemCatalog.MINERAL, "chance": 0.09, "amount": 1},
 				{"id": ItemCatalog.CRYSTAL, "chance": 0.03, "amount": 1},
 			]
@@ -58,6 +59,7 @@ static func secondary_entries(biome_id: String) -> Array:
 			]
 		SurfaceBiomeCatalog.CRYSTAL_WASTE:
 			return [
+				{"id": ItemCatalog.SCRAP, "chance": 0.06, "amount": 1},
 				{"id": ItemCatalog.CRYSTAL, "chance": 0.07, "amount": 1},
 				{"id": ItemCatalog.MINERAL, "chance": 0.04, "amount": 1},
 			]

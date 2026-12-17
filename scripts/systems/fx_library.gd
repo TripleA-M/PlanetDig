@@ -517,9 +517,19 @@ static func hit_stop(host: Node, seconds: float) -> void:
 		return
 	_hit_stop_until_ms = until
 	Engine.time_scale = 0.05
-	var t := host.get_tree().create_timer(dur, true, false, true)
+	_arm_hit_stop_restore(host.get_tree(), dur)
+
+
+## The timer counts frame deltas, which can run a few ms behind the wall clock; a timer that
+## fires "early" used to skip the restore and leave the game in slow motion for good.
+## Now it re-arms for whatever is left, and only the last one restores.
+static func _arm_hit_stop_restore(tree: SceneTree, wait: float) -> void:
+	var t := tree.create_timer(maxf(wait, 0.01), true, false, true)
 	t.timeout.connect(func() -> void:
-		if Time.get_ticks_msec() >= _hit_stop_until_ms - 2:
+		var left := _hit_stop_until_ms - Time.get_ticks_msec()
+		if left > 4:
+			_arm_hit_stop_restore(tree, float(left) / 1000.0)
+		else:
 			Engine.time_scale = 1.0
 	)
 

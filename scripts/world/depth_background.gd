@@ -4,6 +4,7 @@ class_name DepthBackground
 ## Biome-locked Terraria-style backdrop.
 ## Pipeline: lock biome from player X → pick depth band from Y → theme = biome×band.
 ## SURFACE/DIRT/STONE are per-biome (BackdropCatalog); DEEP+ are universal.
+## The surface sky also follows the time of day (DayCycle); underground does not.
 
 signal biome_locked(biome_key: String)
 signal band_changed(band: int)
@@ -37,6 +38,7 @@ var _fade_from: Dictionary = {}
 var _fade_to: Dictionary = {}
 var _fade_t: float = 1.0
 var _depth_tiles: int = 0 ## Live depth below local dig-line (weather / debug).
+var _sky_weight: float = 1.0 ## 1 = open sky (day cycle applies), 0 = underground.
 
 
 func _ready() -> void:
@@ -201,6 +203,9 @@ func _process(delta: float) -> void:
 	if _fade_t < 1.0:
 		_fade_t = minf(1.0, _fade_t + delta / maxf(band_fade_seconds, 0.05))
 
+	var open_sky := 1.0 if _band == WorldTiles.DepthBand.SURFACE else 0.0
+	_sky_weight = move_toward(_sky_weight, open_sky, delta / maxf(band_fade_seconds, 0.05))
+
 	_apply_lit_atmosphere(delta)
 	queue_redraw()
 
@@ -268,9 +273,17 @@ func _apply_lit_atmosphere(delta: float) -> void:
 	var target_energy: float = lerpf(float(from_amb["energy"]), float(amb["energy"]), _fade_t)
 	var target_color: Color = (from_amb["color"] as Color).lerp(amb["color"] as Color, _fade_t)
 	target_energy *= _vision_ambient_mult()
+	target_color *= Color.WHITE.lerp(DayCycle.light_tint(_day_phase()), _sky_weight)
 	var k := clampf(delta * 2.5, 0.0, 1.0)
 	_lit.set("ambient_energy", lerpf(float(_lit.get("ambient_energy")), target_energy, k))
 	_lit.set("color", (_lit.get("color") as Color).lerp(target_color, k))
+
+
+func _day_phase() -> float:
+	if Engine.is_editor_hint():
+		return 0.45
+	var state := GameStateStore.get_state()
+	return state.day_phase if state != null else 0.45
 
 
 func _vision_ambient_mult() -> float:
@@ -346,47 +359,48 @@ func _draw() -> void:
 	var pad := Vector2(80, 80)
 	var origin := -vp * 0.5 - pad
 	var size := vp + pad * 2.0
-	var top: Color = _mix("top") as Color
-	var bottom: Color = _mix("bottom") as Color
+	var phase := _day_phase()
+	var day := Color.WHITE.lerp(DayCycle.sky_tint(phase), _sky_weight)
+	var top: Color = (_mix("top") as Color) * day
+	var bottom: Color = (_mix("bottom") as Color) * day
 	_draw_vertical_gradient(Rect2(origin, size), top, bottom)
 
-	var stars: float = float(_mix("stars"))
+	var stars: float = maxf(float(_mix("stars")), DayCycle.star_amount(phase) * _sky_weight)
 	if stars > 0.02:
 		_draw_stars(origin, size, stars)
 
 	var style: String = str(_mix("style"))
 	var sky := style == "hills" or style == "ash_sky" or style == "prism_sky" or style == "void_sky"
+	var accent: Color = _mix("accent") as Color
+	## Behind the ridges, so sun and moon rise and set behind them.
+	if sky and _sky_weight > 0.01:
+		SkyBodies.draw(self, origin + pad, size - pad * 2.0, phase, accent, _sky_weight)
 	_draw_mountain_layer(
-		mountain_far, origin, size, parallax_far, _mix("ridge_far") as Color, 0.58
+		mountain_far, origin, size, parallax_far, (_mix("ridge_far") as Color) * day, 0.58
 	)
 	if sky:
 		_draw_haze_band(origin, size, 0.58, 0.16, bottom, HAZE_FAR)
 	_draw_mountain_layer(
-		mountain_mid, origin, size, parallax_mid, _mix("ridge_mid") as Color, 0.72
+		mountain_mid, origin, size, parallax_mid, (_mix("ridge_mid") as Color) * day, 0.72
 	)
 	if sky:
 		_draw_haze_band(origin, size, 0.72, 0.14, bottom, HAZE_MID)
 	_draw_mountain_layer(
-		mountain_near, origin, size, parallax_near, _mix("ridge_near") as Color, 0.88
+		mountain_near, origin, size, parallax_near, (_mix("ridge_near") as Color) * day, 0.88
 	)
 	if sky:
 		_draw_haze_band(origin, size, 0.88, 0.1, bottom, HAZE_NEAR)
 
-	var accent: Color = _mix("accent") as Color
 	if style == "hills":
-		_draw_clouds(origin, size)
-		_draw_sun(origin, size, accent)
+		_draw_clouds(origin, size, day)
 	elif style == "ash_sky":
-		_draw_clouds(origin, size)
-		_draw_sun(origin, size, accent)
+		_draw_clouds(origin, size, day)
 		_draw_dust(origin, size, accent, 26) ## cinder motes
 	elif style == "prism_sky":
-		_draw_clouds(origin, size)
-		_draw_sun(origin, size, accent)
+		_draw_clouds(origin, size, day)
 		_draw_crystal_shards(origin, size, accent)
 	elif style == "void_sky":
-		_draw_clouds(origin, size)
-		_draw_sun(origin, size, accent)
+		_draw_clouds(origin, size, day)
 		_draw_dust(origin, size, accent, 18)
 		_draw_vignette(origin, size, 0.28)
 	elif style == "roots":
@@ -426,7 +440,7 @@ func _draw_stars(origin: Vector2, size: Vector2, amount: float) -> void:
 		draw_rect(Rect2(sx, sy, s, s), col, true)
 
 
-func _draw_clouds(origin: Vector2, size: Vector2) -> void:
+func _draw_clouds(origin: Vector2, size: Vector2, day: Color) -> void:
 	var scroll := fposmod(_scroll_x * parallax_far + _time * 1.2, 320.0)
 	for i in 4:
 		var cx := origin.x + fposmod(float(i) * 200.0 - scroll + _hash(float(i) * 9.0) * 40.0, size.x + 120.0) - 40.0
@@ -436,10 +450,34 @@ func _draw_clouds(origin: Vector2, size: Vector2) -> void:
 			cloud_a = 0.06
 		elif surface_biome == "frost" or surface_biome == "prism":
 			cloud_a = 0.10
-		var col := Color(1, 1, 1, cloud_a)
-		draw_circle(Vector2(cx, cy), 22.0, col)
-		draw_circle(Vector2(cx + 18.0, cy + 2.0), 16.0, col)
-		draw_circle(Vector2(cx - 14.0, cy + 4.0), 14.0, col)
+		var col := Color(day.r, day.g, day.b, cloud_a)
+		_draw_pixel_cloud(Vector2(snappedf(cx, CLOUD_PX), snappedf(cy, CLOUD_PX)), col)
+
+
+const CLOUD_PX := 4.0
+## Three puffs (offset, radius) merged into one stepped silhouette.
+const CLOUD_PUFFS := [[Vector2(0, 0), 22.0], [Vector2(18, 2), 16.0], [Vector2(-14, 4), 14.0]]
+
+
+## One flat-alpha span per 4 px row: hard pixel edges and no doubled alpha where puffs overlap.
+func _draw_pixel_cloud(c: Vector2, col: Color) -> void:
+	var y := -22.0
+	while y < 20.0:
+		var lo := INF
+		var hi := -INF
+		var ry := y + CLOUD_PX * 0.5
+		for puff in CLOUD_PUFFS:
+			var o: Vector2 = puff[0]
+			var r: float = puff[1]
+			var dy := ry - o.y
+			if absf(dy) < r:
+				var half := sqrt(r * r - dy * dy)
+				lo = minf(lo, o.x - half)
+				hi = maxf(hi, o.x + half)
+		if hi > lo:
+			var x0 := snappedf(lo, CLOUD_PX)
+			draw_rect(Rect2(c.x + x0, c.y + y, snappedf(hi, CLOUD_PX) - x0, CLOUD_PX), col, true)
+		y += CLOUD_PX
 
 
 func _draw_dust(origin: Vector2, size: Vector2, color: Color, count: int) -> void:
@@ -456,14 +494,6 @@ func _draw_vignette(origin: Vector2, size: Vector2, strength: float) -> void:
 	var band := size.y * 0.12
 	draw_rect(Rect2(origin.x, origin.y, size.x, band), edge, true)
 	draw_rect(Rect2(origin.x, origin.y + size.y - band, size.x, band), edge, true)
-
-
-## Same spot in every biome: only the colour belongs to the biome backdrop.
-func _draw_sun(origin: Vector2, size: Vector2, color: Color) -> void:
-	var center := Vector2(origin.x + size.x * 0.72, origin.y + size.y * 0.2)
-	draw_circle(center, 28.0, Color(color.r, color.g, color.b, color.a * 0.2))
-	draw_circle(center, 16.0, Color(color.r, color.g, color.b, color.a * 0.4))
-	draw_circle(center, 9.0, Color(color.r, color.g, color.b, minf(color.a + 0.3, 1.0)))
 
 
 func _draw_crystal_shards(origin: Vector2, size: Vector2, color: Color) -> void:

@@ -125,8 +125,8 @@ static func entries() -> Array[Dictionary]:
 			"name": "Voidscar Expanse",
 			"desc": "Surface void bands (void fragments).",
 		},
-		{"id": INVENTION_DRONE, "name": "Drone Schematics", "desc": "Future: drone inventions."},
-		{"id": PERM_CARTOGRAPHER, "name": "Cartographer's Eye", "desc": "Future: map mastery."},
+		{"id": INVENTION_DRONE, "name": "Drone Schematics", "desc": "Schematic recovered. Purpose unknown."},
+		{"id": PERM_CARTOGRAPHER, "name": "Cartographer's Eye", "desc": "Survey optic recovered. Purpose unknown."},
 	]
 
 

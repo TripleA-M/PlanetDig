@@ -110,7 +110,8 @@ func wake(anchor: Node2D) -> void:
 	if run != _run:
 		return
 	_alert.visible = false
-	_show_page(WAKE_LINE, [])
+	## A keycap so a first-time player knows the line waits on them.
+	_show_page(WAKE_LINE, ["action"])
 	_waking = true
 	while run == _run and not _advance:
 		await get_tree().process_frame

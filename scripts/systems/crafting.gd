@@ -32,10 +32,23 @@ static func recipes() -> Array[Dictionary]:
 static func is_known(state: GameStateStore, recipe: Dictionary) -> bool:
 	if state == null or recipe.is_empty():
 		return false
+	## A tool tier stays hidden until the tier it needs is known or owned (no Drill before Pickaxe).
+	var need_tool: int = int(recipe.get("need_tool", -1))
+	if str(recipe.get("effect", "")) == "tool" and need_tool > 0 and state.dig_level < need_tool:
+		var prev := _tool_recipe(need_tool)
+		if not prev.is_empty() and not is_known(state, prev):
+			return false
 	for k in key_components(recipe):
 		if state.is_discovered(k):
 			return true
 	return false
+
+
+static func _tool_recipe(level: int) -> Dictionary:
+	for r in recipes():
+		if str(r.get("effect", "")) == "tool" and int(r.get("tool_level", -1)) == level:
+			return r
+	return {}
 
 
 ## The rarest cost items of a recipe: the ones that reveal it.

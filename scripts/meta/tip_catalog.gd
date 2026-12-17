@@ -10,7 +10,7 @@ const TIPS := {
 	"inventory": "Salvage acquired. {key:inventory}: cargo and fabrication.",
 	"upgrades": "Upgrade point available. {key:skill_tree}: upgrades.",
 	"base": "Crash site confirmed. Hull repair active while present.",
-	"threat": "Hazard detected. Read the warning. Equip protection.",
+	"threat": "Hazard detected. Hull at risk. Shielding required.",
 	"hurt": "Hull damaged. Disengage from danger. Repair follows.",
 }
 

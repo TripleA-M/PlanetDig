@@ -1,5 +1,6 @@
 [gd_scene format=4 uid="uid://boua6t4ot8wrx"]
 
+[ext_resource type="Script" path="res://scripts/ui/biome_notice.gd" id="71_biome_note"]
 [ext_resource type="Script" uid="uid://dhrmxh78eo8ei" path="res://scripts/world/tile_world.gd" id="1_0ld40"]
 [ext_resource type="Shader" uid="uid://cadnte8s5ipk7" path="res://addons/lit/shaders/receiver/lit_receiver_fast.gdshader" id="2_gqmmt"]
 [ext_resource type="TileSet" uid="uid://43bmvfbiux7s" path="res://resources/tiles/dig_tileset.tres" id="3_yc10j"]
@@ -37,7 +38,6 @@
 [ext_resource type="Script" uid="uid://drhyrgews247q" path="res://scripts/systems/line_dig_system.gd" id="46_line"]
 [ext_resource type="Script" path="res://scripts/systems/falling_block_system.gd" id="60_fall"]
 [ext_resource type="Script" uid="uid://cvly4uq8h81tq" path="res://scripts/ui/vitals_hud.gd" id="47_bjg73"]
-[ext_resource type="Script" uid="uid://nkdd81fv4n5s" path="res://scripts/ui/depth_gauge.gd" id="48_bu4jf"]
 [ext_resource type="Script" uid="uid://ddihscgbu4crf" path="res://scripts/ui/death_screen.gd" id="49_o7ddy"]
 [ext_resource type="Script" path="res://scripts/ui/on_demand.gd" id="70_demand"]
 
@@ -157,14 +157,8 @@ layout_mode = 2
 [node name="VBox" type="VBoxContainer" parent="HUD/Panel/Margin" unique_id=481456521]
 layout_mode = 2
 
-[node name="OreLabel" type="Label" parent="HUD/Panel/Margin/VBox" unique_id=1013943517]
-layout_mode = 2
-
-[node name="DigLabel" type="Label" parent="HUD/Panel/Margin/VBox" unique_id=1941160773]
-layout_mode = 2
-
-[node name="HelpLabel" type="Label" parent="HUD/Panel/Margin/VBox" unique_id=299086305]
-layout_mode = 2
+[node name="BiomeNotice" type="CanvasLayer" parent="."]
+script = ExtResource("71_biome_note")
 
 [node name="HotbarHud" type="CanvasLayer" parent="." unique_id=430997802]
 script = ExtResource("45_hotbar_hud")
@@ -211,9 +205,6 @@ script = ExtResource("46_j2jfr")
 
 [node name="VitalsHud" type="CanvasLayer" parent="." unique_id=1567957797]
 script = ExtResource("47_bjg73")
-
-[node name="DepthGauge" type="CanvasLayer" parent="." unique_id=1966767855]
-script = ExtResource("48_bu4jf")
 
 [node name="DeathScreen" type="CanvasLayer" parent="." unique_id=588765676]
 script = ExtResource("49_o7ddy")

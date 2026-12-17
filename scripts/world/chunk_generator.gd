@@ -4,6 +4,8 @@ class_name ChunkGenerator
 ## CHUNK_SIZE kept local to avoid class_name load cycles with ChunkWorld.
 
 const CHUNK_SIZE := 16
+## Tallest hill above the base surface line, in tiles.
+const HILL_LIMIT := 6.0
 
 
 static func generate(
@@ -36,6 +38,21 @@ static func generate(
 	var ox: int = chunk.x * S
 	var oy: int = chunk.y * S
 
+	## Column facts are worked out once, not once per cell (chunk load was ~90 ms).
+	var state := GameStateStore.get_state()
+	var pool: Array = [SurfaceBiomeCatalog.FOREST]
+	if state != null:
+		pool = state.surface_biome_pool()
+	var wl: int = state.world_level if state != null else 0
+	var surfaces := PackedInt32Array()
+	surfaces.resize(S)
+	var topsoils := PackedInt32Array()
+	topsoils.resize(S)
+	for lx in S:
+		var cx: int = posmod(ox + lx, circumference)
+		surfaces[lx] = _surface_at(map_seed, cx, surface_y, height, surf_n, circumference, pool, wl)
+		topsoils[lx] = topsoil_end(surfaces[lx])
+
 	for ly in S:
 		for lx in S:
 			var x: int = posmod(ox + lx, circumference)
@@ -43,9 +60,9 @@ static func generate(
 			if y < 0 or y >= height:
 				out[ly * S + lx] = WorldTiles.AIR
 				continue
-			var biome: String = _biome_at(map_seed, x, circumference)
-			var surface: int = _surface_at(x, surface_y, height, surf_n, biome)
-			var atlas: int = _base_tile(x, y, surface, height, _ground_biome_at(map_seed, x, y, circumference))
+			var surface: int = surfaces[lx]
+			var biome: String = SurfaceBiomeMap.ground_biome_at(map_seed, x, y, circumference, pool, wl)
+			var atlas: int = _base_tile(x, y, surface, height, biome, topsoils[lx])
 			atlas = _apply_ores(map_seed, x, y, surface, height, atlas, dirt_ore_n, stone_ore_n)
 			out[ly * S + lx] = atlas
 	return out
@@ -56,49 +73,31 @@ static func surface_at(map_seed: int, x: int, surface_y: int, height: int) -> in
 	surf_n.seed = map_seed ^ 0x5C5C
 	surf_n.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	surf_n.frequency = 0.018
-	var biome: String = _biome_at(map_seed, x, GameStateStore.get_state().world_width_tiles if GameStateStore.get_state() != null else 512)
-	return _surface_at(x, surface_y, height, surf_n, biome)
-
-
-static func _biome_at(map_seed: int, x: int, circumference: int) -> String:
 	var state := GameStateStore.get_state()
+	var circ: int = state.world_width_tiles if state != null else 512
 	var pool: Array = [SurfaceBiomeCatalog.FOREST]
 	if state != null:
 		pool = state.surface_biome_pool()
 	var wl: int = state.world_level if state != null else 0
-	return SurfaceBiomeMap.biome_at_x(map_seed, x, circumference, pool, wl)
+	return _surface_at(map_seed, x, surface_y, height, surf_n, circ, pool, wl)
 
 
-static func _ground_biome_at(map_seed: int, x: int, y: int, circumference: int) -> String:
-	var state := GameStateStore.get_state()
-	if state == null:
-		return SurfaceBiomeCatalog.FOREST
-	return SurfaceBiomeMap.ground_biome_at(
-		map_seed, x, y, circumference, state.surface_biome_pool(), state.world_level
-	)
-
-
+## Column surface Y: shared hill noise times the column's smoothed biome amplitude.
 static func _surface_at(
-	x: int, surface_y: int, height: int, surf_n: FastNoiseLite, biome: String = SurfaceBiomeCatalog.FOREST
+	map_seed: int, x: int, surface_y: int, height: int, surf_n: FastNoiseLite, circumference: int,
+	pool: Array, wl: int
 ) -> int:
-	var amp: float = 4.0
-	match SurfaceBiomeCatalog.normalize_id(biome):
-		SurfaceBiomeCatalog.TUNDRA:
-			amp = 7.0
-		SurfaceBiomeCatalog.DESERT:
-			amp = 3.0
-		SurfaceBiomeCatalog.SWAMP:
-			amp = 2.5
-		SurfaceBiomeCatalog.VOIDSCAR:
-			amp = 5.5
-		_:
-			amp = 4.0
-	var sy: int = surface_y + int(round(surf_n.get_noise_1d(float(x)) * amp))
-	return clampi(sy, surface_y - 4, mini(surface_y + 8, maxi(8, height / 5)))
+	var amp: float = SurfaceBiomeMap.surface_amp_at(map_seed, x, circumference, pool, wl)
+	var off: float = surf_n.get_noise_1d(float(x)) * amp
+	## Hills ease toward the sky limit instead of clipping into flat plateaus.
+	if off < 0.0:
+		off = -HILL_LIMIT * tanh(-off / HILL_LIMIT)
+	var sy: int = surface_y + int(round(off))
+	return clampi(sy, surface_y - int(HILL_LIMIT), mini(surface_y + 8, maxi(8, height / 5)))
 
 
 static func _base_tile(
-	_x: int, y: int, surface: int, height: int, biome: String = SurfaceBiomeCatalog.FOREST
+	_x: int, y: int, surface: int, height: int, biome: String, topsoil: int
 ) -> int:
 	## Solid strata only — connected caves come from CaveGenerator sparse carves.
 	if y < surface:
@@ -112,7 +111,7 @@ static func _base_tile(
 	## Biome ground fills the whole topsoil span (top layer, then sub layer), then stone.
 	var ground: Dictionary = SurfaceBiomeCatalog.ground_layers(biome)
 	if not ground.is_empty():
-		var end_d: int = topsoil_end(surface)
+		var end_d: int = topsoil
 		if d <= end_d:
 			var top_end: int = int(floor(float(end_d) * float(ground["top_frac"])))
 			return int(ground["top"]) if d <= top_end else int(ground["sub"])
@@ -133,7 +132,9 @@ static func _has(id: String) -> bool:
 
 
 static func _has_strata(id: String) -> bool:
-	return StrataLayerCatalog.owns(WorldTiles.active_strata_layers(), id)
+	## Saved layer ids are already normalised; no need to rebuild the stack per cell.
+	var state := GameStateStore.get_state()
+	return state != null and state.strata_layers.has(id)
 
 
 static func _apply_ores(
@@ -171,7 +172,7 @@ static func _apply_ores(
 		if depth < 2:
 			return atlas
 		var step: int = 7 if (rich_mineral or rich_artifact) else 12
-		var chance: float = 0.38 if (rich_mineral or rich_artifact) else 0.14
+		var chance: float = 0.38 if (rich_mineral or rich_artifact) else 0.20
 		var noise_min: float = -0.15 if (rich_mineral or rich_artifact) else 0.08
 		var fill: float = 0.72 if (rich_mineral or rich_artifact) else 0.28
 		var art_p: float = 0.48 if rich_artifact else 0.16
@@ -223,19 +224,40 @@ static func _apply_ores(
 
 
 ## World-space cluster disks so neighboring chunks stitch to the same blobs.
+## [roll, centre x, centre y] of one cluster grid square. Memoised: every cell asks its
+## nine neighbours, and building nine RNGs per cell was most of the chunk load time.
+static var _cluster_memo: Dictionary = {}
+
+
+static func _cluster_seed(map_seed: int, gx: int, gy: int, step: int, salt: int) -> PackedFloat64Array:
+	var key := Vector4i(gx, gy, map_seed, salt * 64 + step)
+	var hit: Variant = _cluster_memo.get(key)
+	if hit != null:
+		return hit
+	var h: int = _hash3(map_seed, gx, gy, salt)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = h if h != 0 else 1
+	var roll: float = rng.randf()
+	var cx: float = float(gx * step) + rng.randf() * float(step)
+	var cy: float = float(gy * step) + rng.randf() * float(step)
+	var out := PackedFloat64Array([roll, cx, cy])
+	if _cluster_memo.size() >= 50000:
+		_cluster_memo.clear()
+	_cluster_memo[key] = out
+	return out
+
+
 static func _in_cluster(map_seed: int, x: int, y: int, step: int, chance: float, salt: int) -> bool:
 	var gx0: int = int(floor(float(x) / float(step))) - 1
 	var gy0: int = int(floor(float(y) / float(step))) - 1
 	var radius: float = float(step) * 0.42
 	for gy in range(gy0, gy0 + 3):
 		for gx in range(gx0, gx0 + 3):
-			var h: int = _hash3(map_seed, gx, gy, salt)
-			var rng := RandomNumberGenerator.new()
-			rng.seed = h if h != 0 else 1
-			if rng.randf() > chance:
+			var seedling: PackedFloat64Array = _cluster_seed(map_seed, gx, gy, step, salt)
+			if seedling[0] > chance:
 				continue
-			var cx: float = float(gx * step) + rng.randf() * float(step)
-			var cy: float = float(gy * step) + rng.randf() * float(step)
+			var cx: float = seedling[1]
+			var cy: float = seedling[2]
 			var dx: float = float(x) - cx
 			var dy: float = float(y) - cy
 			if dx * dx + dy * dy <= radius * radius:

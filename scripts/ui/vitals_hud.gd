@@ -1,6 +1,6 @@
 extends CanvasLayer
 class_name VitalsHud
-## Hull (HP) bar, bottom-left: delayed damage chip, numbers, low-HP pulse + red vignette.
+## Hull (HP) bar, bottom-left: delayed damage chip, low-HP pulse + red vignette. No numbers.
 
 const BAR_SIZE := Vector2(300, 24)
 const MARGIN := Vector2(24, 28)
@@ -100,10 +100,6 @@ func _on_draw() -> void:
 		var x := origin.x + BAR_SIZE.x * hp_tick / m
 		_canvas.draw_line(Vector2(x, origin.y), Vector2(x, origin.y + BAR_SIZE.y), Color(0, 0, 0, 0.35), 1.0)
 		hp_tick += step
-	var txt := "HULL  %d / %d" % [int(ceil(st.hp)), int(m)]
-	var fs := DigTokens.FONT_BODY
-	var tpos := origin + Vector2(8, BAR_SIZE.y - 6)
-	DigTokens.draw_text(_canvas, tpos, txt, DigTokens.TEXT_PRIMARY, fs)
 
 
 func _draw_vignette(vp: Vector2, c: Color) -> void:

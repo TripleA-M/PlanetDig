@@ -22,10 +22,14 @@ const GROUND_BLEND_PEAK := 0.45
 const MIN_CIRC := 64
 
 static var _cache_key: String = ""
+static var _last_args: Array = []
+static var _last_pool: Array = []
 static var _circ: int = 0
 static var _columns: PackedStringArray = PackedStringArray()
 static var _moisture: PackedFloat32Array = PackedFloat32Array()
 static var _heat: PackedFloat32Array = PackedFloat32Array()
+## Hill amplitude per column, crossfaded over CLIMATE_BLEND so borders never step.
+static var _amp: PackedFloat32Array = PackedFloat32Array()
 static var _border: PackedInt32Array = PackedInt32Array()
 static var _pool: Array[String] = []
 ## Set by GameStateStore.apply_world_size_from_tier (world size): <1 = wider biomes.
@@ -33,11 +37,13 @@ static var biome_scale: float = 1.0
 
 
 static func clear_cache() -> void:
+	_last_args = []
 	_cache_key = ""
 	_circ = 0
 	_columns = PackedStringArray()
 	_moisture = PackedFloat32Array()
 	_heat = PackedFloat32Array()
+	_amp = PackedFloat32Array()
 	_border = PackedInt32Array()
 	_pool.clear()
 
@@ -68,6 +74,16 @@ static func ground_biome_at(
 		return own
 	var left: String = str(_columns[posmod(xc - bd, _circ)])
 	return left if left != own else str(_columns[posmod(xc + bd, _circ)])
+
+
+## Surface hill amplitude (tiles) at wrap cell_x, smoothed across biome borders.
+static func surface_amp_at(
+	map_seed: int, x: int, circumference: int, pool: Array, world_level: int = 0
+) -> float:
+	_ensure_climate(map_seed, circumference, pool, world_level)
+	if _amp.is_empty():
+		return SurfaceBiomeCatalog.surface_amp(SurfaceBiomeCatalog.FOREST)
+	return _amp[posmod(x, maxi(1, _circ))]
 
 
 ## Moisture sample [0,1] at wrap cell_x (after climate build).
@@ -233,6 +249,12 @@ static func climate_dump(
 static func _ensure_climate(
 	map_seed: int, circumference: int, pool: Array, world_level: int
 ) -> void:
+	## Fast path: generation asks per cell, and building the cache key dominated chunk load.
+	var args: Array = [map_seed, circumference, world_level, biome_scale]
+	if args == _last_args and pool == _last_pool and _circ > 0 and _columns.size() == _circ:
+		return
+	_last_args = args
+	_last_pool = pool.duplicate()
 	var circ: int = maxi(MIN_CIRC, circumference)
 	var norm_pool: Array[String] = []
 	for p in pool:
@@ -254,6 +276,7 @@ static func _build_climate(map_seed: int, circ: int, pool: Array[String]) -> voi
 	_columns.resize(circ)
 	_moisture.resize(circ)
 	_heat.resize(circ)
+	_amp.resize(circ)
 	_border.resize(circ)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = map_seed ^ 0x5E6B10
@@ -310,6 +333,15 @@ static func _build_climate_samples(map_seed: int, circ: int) -> void:
 			sh += base_h[xi]
 		_moisture[x] = clampf(sm / span + moist_n.get_noise_1d(float(x)) * 0.06, 0.0, 1.0)
 		_heat[x] = clampf(sh / span + heat_n.get_noise_1d(float(x)) * 0.06, 0.0, 1.0)
+	var base_a := PackedFloat32Array()
+	base_a.resize(circ)
+	for x in circ:
+		base_a[x] = SurfaceBiomeCatalog.surface_amp(str(_columns[x]))
+	for x in circ:
+		var sa: float = 0.0
+		for k in range(-r, r + 1):
+			sa += base_a[posmod(x + k, circ)]
+		_amp[x] = sa / span
 
 
 static func _make_noise(seed_v: int, frequency: float, octaves: int) -> FastNoiseLite:

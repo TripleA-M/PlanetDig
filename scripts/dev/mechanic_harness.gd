@@ -451,7 +451,8 @@ func check_upgrade_spend() -> Dictionary:
 func check_horizontal_wrap() -> Dictionary:
 	## Seamless world: canonical identity after +W, not player teleport.
 	var state := GameStateStore.get_state()
-	var w: int = GameStateStore.WORLD_WIDTH_TILES
+	## Width is picked per save (map size preset), not the 512 default.
+	var w: int = state.world_width_tiles
 	var width_px := float(w * GameStateStore.TILE_SIZE)
 	var wrapped := state.wrap_position(Vector2(width_px + 5.0, 100.0))
 	var cell := state.wrap_cell(Vector2i(w + 3, 10))
@@ -489,41 +490,48 @@ func check_mouse_dig_target() -> Dictionary:
 
 
 func check_depth_background() -> Dictionary:
+	## Walks the player down this world's real strata stack (local dig-line, per-save
+	## height and layer order) and expects each layer's catalog backdrop style.
 	if _bg == null or _player == null:
 		return {"ok": false, "detail": "missing bg/player"}
 	var prev := _player.global_position
-	## Snap fades so style checks see target themes immediately.
 	if "band_fade_seconds" in _bg:
 		_bg.set("band_fade_seconds", 0.01)
+	var state := GameStateStore.get_state()
+	var tile := float(GameStateStore.TILE_SIZE)
+	var cell_x := int(floor(prev.x / tile))
+	var local_sy: int = state.local_surface_y_at(cell_x)
+	var layers := WorldTiles.active_strata_layers()
+	var ends := StrataLayerCatalog.end_depths(layers, WorldTiles.active_world_height(), local_sy)
+	var depths: Array[int] = [-1]
+	var start := WorldTiles.BG_SURFACE_HOLD
+	for i in layers.size():
+		var end_d := int(ends[i])
+		depths.append(maxi((start + end_d) / 2, WorldTiles.BG_SURFACE_HOLD + 4))
+		start = end_d
 	var styles: Array = []
-	for band in [
-		WorldTiles.DepthBand.SURFACE,
-		WorldTiles.DepthBand.DIRT,
-		WorldTiles.DepthBand.STONE,
-		WorldTiles.DepthBand.DEEP,
-		WorldTiles.DepthBand.CRYSTAL,
-	]:
-		_player.global_position = Vector2(prev.x, _band_world_y(int(band)))
-		if _bg.has_method("_process"):
-			_bg.call("_process", 0.05)
-			_bg.call("_process", 0.05)
-		var theme: Dictionary = _bg.get("_theme_a")
-		styles.append(str(theme.get("style", "")))
-	_player.global_position = prev
-	if _bg.has_method("_process"):
+	var expected: Array = []
+	for i in depths.size():
+		_player.global_position = Vector2(prev.x, (float(local_sy + depths[i]) + 0.5) * tile)
 		_bg.call("_process", 0.05)
+		_bg.call("_process", 0.05)
+		styles.append(str((_bg.get("_theme_a") as Dictionary).get("style", "")))
+		if i > 0:
+			var band := StrataLayerCatalog.depth_band(layers[i - 1])
+			expected.append(str(BackdropCatalog.theme_for(str(_bg.get("surface_biome")), band).get("style", "")))
+	_player.global_position = prev
+	_bg.call("_process", 0.05)
 	if "band_fade_seconds" in _bg:
 		_bg.set("band_fade_seconds", 2.5)
-	## SURFACE style may be hills / ash_sky / prism_sky / void_sky depending on locked biome.
-	var surface_style := str(styles[0]) if styles.size() > 0 else ""
-	var surface_ok := surface_style in ["hills", "ash_sky", "prism_sky", "void_sky"]
-	var expected_rest := ["roots", "rock", "basalt", "crystal"]
-	var rest_ok := styles.size() == 5 and styles.slice(1) == expected_rest
+	var surface_ok := str(styles[0]) in ["hills", "ash_sky", "prism_sky", "void_sky"]
+	var rest_ok := styles.slice(1) == expected and str(styles[1]) == "roots"
 	var biome_ok := str(_bg.get("surface_biome")) in [
 		"verdant", "arid", "frost", "swamp", "ash", "prism", "void", "dusk"
 	]
 	var ok := surface_ok and rest_ok and biome_ok
-	return {"ok": ok, "detail": "%s biome=%s" % [str(styles), str(_bg.get("surface_biome"))]}
+	return {"ok": ok, "detail": "%s want %s layers=%s biome=%s" % [
+		str(styles), str(expected), str(layers), str(_bg.get("surface_biome"))
+	]}
 
 
 func check_lake_undiggable() -> Dictionary:
@@ -687,11 +695,12 @@ func check_cave_connectivity() -> Dictionary:
 		return {"ok": false, "detail": "entrance not open"}
 	var reachable := CaveValidator._reachable_set(plan, plan.entrance_cell)
 	var deep_key: int = plan.deepest_cell.y * plan.width + posmod(plan.deepest_cell.x, plan.width)
-	var ok := reachable.has(deep_key) and plan.nodes.size() >= 2 and plan.carved_count > 20
+	var reach_deep := CaveValidator._has(reachable, deep_key)
+	var ok := reach_deep and plan.nodes.size() >= 2 and plan.carved_count > 20
 	return {
 		"ok": ok,
 		"detail": "nodes=%d carved=%d fallback=%s reach_deep=%s"
-		% [plan.nodes.size(), plan.carved_count, plan.used_fallback, reachable.has(deep_key)],
+		% [plan.nodes.size(), plan.carved_count, plan.used_fallback, reach_deep],
 	}
 
 

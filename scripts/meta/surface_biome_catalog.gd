@@ -100,6 +100,21 @@ static func ground_layers(biome_id: String) -> Dictionary:
 			return {}
 
 
+## Surface hill amplitude in tiles (SurfaceBiomeMap crossfades it across borders).
+static func surface_amp(biome_id: String) -> float:
+	match normalize_id(biome_id):
+		TUNDRA:
+			return 7.0
+		DESERT:
+			return 3.0
+		SWAMP:
+			return 2.5
+		VOIDSCAR:
+			return 5.5
+		_:
+			return 4.0
+
+
 static func normalize_id(biome_id: String) -> String:
 	if biome_id == SNOW:
 		return TUNDRA

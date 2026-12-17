@@ -71,7 +71,7 @@ func _on_unlocks() -> void:
 func queue_redraw_map() -> void:
 	var state := GameStateStore.get_state()
 	if state != null and _label != null:
-		_label.text = "MAP · tier %d" % state.resource_tier
+		_label.text = "MAP"
 	if _draw:
 		_draw.queue_redraw()
 

@@ -15,8 +15,6 @@ var _slot_title: Label
 var _slot_back: Button
 var _slot_mode: String = "" ## "save" | "load"
 var _info_grid: GridContainer
-var _core_bar: ProgressBar
-var _core_label: Label
 var _open: bool = false
 
 
@@ -137,14 +135,6 @@ func _build() -> void:
 	columns.add_child(info)
 	var info_col := _padded_column(info, DigTokens.SPACE_SM)
 	info_col.add_child(DigMenuChrome.category_header("THIS RUN"))
-	_core_label = Label.new()
-	info_col.add_child(_core_label)
-	_core_bar = ProgressBar.new()
-	_core_bar.show_percentage = false
-	_core_bar.custom_minimum_size = Vector2(0, 20)
-	_core_bar.add_theme_stylebox_override("background", DigTokens.make_frame("track", 4, 0, 0))
-	_core_bar.add_theme_stylebox_override("fill", DigTokens.make_frame("track_fill", 4, 0, 0))
-	info_col.add_child(_core_bar)
 	_info_grid = GridContainer.new()
 	_info_grid.columns = 2
 	_info_grid.add_theme_constant_override("h_separation", DigTokens.SPACE_XL)
@@ -190,16 +180,10 @@ func _refresh_info() -> void:
 	var state := GameStateStore.get_state()
 	if state == null:
 		return
-	var tree := get_tree()
-	var core := RunInfo.core_percent(tree)
-	_core_label.text = "Core: %d%% down" % core
-	_core_bar.value = core
 	for row in [
-		["Layer", "%s · %dm" % [RunInfo.layer_name(tree), RunInfo.depth_m(tree)]],
 		["Hull", "%d / %d" % [ceili(state.hp), int(state.max_hp())]],
 		["Tool", "%s Lv%d" % [state.dig_tool_name(), state.dig_level]],
 		["Ore / Scrap", "%d / %d" % [state.ore, state.scrap]],
-		["Skill points", str(state.skill_points)],
 		["Save slot", str(state.active_slot + 1)],
 	]:
 		var key := Label.new()

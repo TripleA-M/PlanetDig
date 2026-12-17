@@ -1,5 +1,5 @@
 extends Control
-## Main menu: title over the animated planet backdrop. Continue / New game / Settings / Quit,
+## Main menu: title over the animated planet backdrop. Continue / New game / Settings / Credits / Quit,
 ## with a save-slot picker (world size per new save). Keyboard only; Esc closes overlays.
 
 
@@ -14,6 +14,7 @@ var _backdrop: Control
 var _backdrop_shown := Backdrop.PLANET
 var _buttons: VBoxContainer
 var _settings: SettingsPanel
+var _credits: CreditsPanel
 var _overlay: ColorRect
 var _slot_panel: PanelContainer
 var _slot_list: VBoxContainer
@@ -21,6 +22,7 @@ var _continue_btn: Button
 var _continue_info: Label
 var _size_btn: Button
 var _settings_open: bool = false
+var _credits_open: bool = false
 var _slot_pick_open: bool = false
 var _armed_slot: int = -1 ## filled slot waiting for a second press before overwrite
 
@@ -71,6 +73,9 @@ func _input(event: InputEvent) -> void:
 		elif _settings_open:
 			_settings.close()
 			get_viewport().set_input_as_handled()
+		elif _credits_open:
+			_credits.close()
+			get_viewport().set_input_as_handled()
 
 
 func _build() -> void:
@@ -96,7 +101,7 @@ func _build() -> void:
 	tag.add_theme_font_size_override("font_size", DigTokens.FONT_HEADING)
 	_column.add_child(tag)
 
-	var story := DigMenuChrome.muted_caption("A crashed digger on a looping world. Break the core and become more.")
+	var story := DigMenuChrome.muted_caption("A crashed digger on a looping world.")
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	story.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_column.add_child(story)
@@ -117,6 +122,7 @@ func _build() -> void:
 	_buttons.add_child(_continue_info)
 	_buttons.add_child(_make_btn("New Game", _open_slot_pick))
 	_buttons.add_child(_make_btn("Settings", _open_settings))
+	_buttons.add_child(_make_btn("Credits", _open_credits))
 	_buttons.add_child(_make_btn("Quit", _on_quit))
 
 	var hints := DigMenuChrome.prompt_caption([
@@ -184,6 +190,10 @@ func _build_overlay() -> void:
 	_settings = SettingsPanel.new()
 	center.add_child(_settings)
 	_settings.closed.connect(_on_settings_closed)
+
+	_credits = CreditsPanel.new()
+	center.add_child(_credits)
+	_credits.closed.connect(_on_credits_closed)
 
 	_slot_panel = DigMenuChrome.make_iron_panel(Vector2(760, 0))
 	center.add_child(_slot_panel)
@@ -369,6 +379,17 @@ func _open_settings() -> void:
 
 func _on_settings_closed() -> void:
 	_settings_open = false
+	_close_overlay()
+
+
+func _open_credits() -> void:
+	_credits_open = true
+	_open_overlay()
+	_credits.open()
+
+
+func _on_credits_closed() -> void:
+	_credits_open = false
 	_close_overlay()
 
 

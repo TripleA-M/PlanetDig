@@ -357,14 +357,27 @@ static func end_depths(
 	return ends
 
 
+static var _depth_memo: Dictionary = {}
+
+
 ## Layer id at cell depth d = y - surface (d <= 0 → empty / surface).
 static func layer_at_depth(
 	d: int, layers: PackedStringArray, height: int, surface_y: int = WorldTiles.SURFACE_Y
 ) -> String:
 	if d <= 0:
 		return ""
-	var stack := sanitize(layers)
-	var ends := end_depths(stack, height, surface_y)
+	## Memoised: world generation asks this for hundreds of thousands of cells, and
+	## rebuilding the stack each time froze every new planet for many seconds.
+	var key: Array = [layers.duplicate(), height, surface_y]
+	var hit: Array = _depth_memo.get(key, [])
+	if hit.is_empty():
+		var built := sanitize(layers)
+		hit = [built, end_depths(built, height, surface_y)]
+		if _depth_memo.size() >= 256:
+			_depth_memo.clear()
+		_depth_memo[key] = hit
+	var stack: PackedStringArray = hit[0]
+	var ends: PackedInt32Array = hit[1]
 	for i in stack.size():
 		if d <= ends[i]:
 			return stack[i]
