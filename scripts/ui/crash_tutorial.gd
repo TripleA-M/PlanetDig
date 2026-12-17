@@ -76,6 +76,19 @@ static func completed() -> bool:
 	return bool(cfg.get_value("progress", "tutorial_done", false))
 
 
+## Looked at once, on the first title screen with this check: anyone who already has a save
+## then played before the tutorial existed, and counts as having finished it.
+static func adopt_old_saves(has_saves: bool) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	if cfg.has_section_key("progress", "old_saves_checked"):
+		return
+	cfg.set_value("progress", "old_saves_checked", true)
+	if has_saves:
+		cfg.set_value("progress", "tutorial_done", true)
+	cfg.save(SETTINGS_PATH)
+
+
 static func _mark_completed() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)

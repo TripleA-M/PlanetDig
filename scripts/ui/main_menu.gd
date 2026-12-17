@@ -148,13 +148,14 @@ func _build() -> void:
 ## Tutorial finished once: the rig at its bench. A new player (no save anywhere) sits in space,
 ## so New game flows straight into the fall. Otherwise the planet cross-section.
 func _backdrop_kind() -> int:
+	var state := GameStateStore.get_state()
+	var has_saves := false
+	for i in GameStateStore.SLOT_COUNT:
+		has_saves = has_saves or (state != null and state.slot_exists(i))
+	CrashTutorial.adopt_old_saves(has_saves)
 	if CrashTutorial.completed():
 		return Backdrop.CLOSEUP
-	var state := GameStateStore.get_state()
-	for i in GameStateStore.SLOT_COUNT:
-		if state != null and state.slot_exists(i):
-			return Backdrop.PLANET
-	return Backdrop.STARS
+	return Backdrop.PLANET if has_saves else Backdrop.STARS
 
 
 func _show_backdrop(kind: int) -> void:

@@ -34,7 +34,11 @@ static func all() -> Array[String]:
 			ids.append_array(seen)
 		var run: Variant = data.get("run", {})
 		if typeof(run) == TYPE_DICTIONARY and typeof(run.get("inventory")) == TYPE_DICTIONARY:
-			ids.append_array((run["inventory"] as Dictionary).keys())
+			## The inventory lists every item, most at zero.
+			var inv: Dictionary = run["inventory"]
+			for id in inv:
+				if int(inv[id]) > 0:
+					ids.append(id)
 	var out: Array[String] = []
 	for id in ids:
 		var sid := str(id)
