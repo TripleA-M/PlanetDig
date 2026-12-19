@@ -100,6 +100,18 @@ static func glint_color(a: int) -> Color:
 			return Color(0.85, 0.85, 0.8, 0.8)
 		W.MAGMA_SEAM:
 			return Color(1.0, 0.5, 0.15, 1.0)
+		W.RELIC_CACHE:
+			return Color(0.6, 0.95, 1.0, 1.0)
+		W.FOSSIL:
+			return Color(1.0, 0.95, 0.8, 0.7)
+		W.METEORITE:
+			return Color(1.0, 0.75, 0.4, 1.0)
+		W.COPPER_VEIN, W.EMBER_VEIN:
+			return Color(1.0, 0.8, 0.5, 0.8)
+		W.FROST_VEIN, W.FUSED_GLASS:
+			return Color(0.75, 0.95, 1.0, 0.8)
+		W.SCRAP_VEIN:
+			return Color(0.9, 0.9, 0.95, 0.6)
 		_:
 			return Color(0, 0, 0, 0)
 
@@ -118,6 +130,14 @@ static func emissive(a: int) -> Dictionary:
 			return {"color": ArtPalette.tone("violet", 2), "energy": 0.55, "range": 64.0}
 		W.TOXIC_ROCK:
 			return {"color": ArtPalette.tone("toxic", 2), "energy": 0.5, "range": 64.0}
+		W.RELIC_CACHE:
+			return {"color": ArtPalette.tone("cyan", 2), "energy": 0.6, "range": 64.0}
+		W.VAULT_SEAL:
+			return {"color": ArtPalette.tone("violet", 2), "energy": 0.5, "range": 56.0}
+		W.METEORITE:
+			return {"color": ArtPalette.tone("ember", 2), "energy": 0.7, "range": 64.0}
+		W.FUSED_GLASS:
+			return {"color": ArtPalette.tone("cyan", 2), "energy": 0.45, "range": 48.0}
 		W.MINERAL:
 			return {"color": ArtPalette.tone("gold", 2), "energy": 0.3, "range": 40.0}
 		_:

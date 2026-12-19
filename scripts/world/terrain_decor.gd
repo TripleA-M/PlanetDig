@@ -2,7 +2,8 @@ extends Node2D
 class_name TerrainDecor
 ## Procedural terrain dressing drawn over the Ground TileMapLayer (child of it, same transform).
 ## - Surface caps (grass / snow / sand lip / ash / crystal / void moss) on sky-exposed tops, with tufts.
-## - Edge rims: dark lip on faces that touch air, light top highlight.
+## - Edge shapes and rims are baked into the tiles (tools/gen_tile_edges.py); decor only adds
+##   ceiling drips and keeps caps inside the rounded corners.
 ## - Tunnel ambient occlusion: soft shade on air cells hugging walls underground.
 ## Redraws only when the camera crosses a cell or the world changes (dig / regen / periodic).
 ## Ore glints live in the OreGlints child (per-frame, small list).
@@ -158,28 +159,18 @@ func _draw_solid_cell(
 	a: int, cx: int, cy: int, origin: Vector2, tile: float, up: int, dn: int, lf: int, rt: int, surface_y: int
 ) -> void:
 	var rim := TerrainLook.rim_color(a)
-	var hi := TerrainLook.highlight_color(a)
-	var open_up := not _solid(up)
-	if open_up:
-		var capped := false
+	if not _solid(up):
 		## Caps only on naturally open ground (not floors of dug shafts).
 		var natural_open := _grid.get_atlas(cx, cy - 1) == WorldGrid.EMPTY
 		if natural_open and cy < surface_y + SKY_SCAN_DEPTH and _sky_open_above(cx, cy):
-			capped = _draw_cap(a, cx, cy, origin, tile)
-		if not capped:
-			draw_rect(Rect2(origin, Vector2(tile, 1.0)), hi)
-			draw_rect(Rect2(origin + Vector2(0, 1), Vector2(tile, 1.0)), Color(hi, hi.a * 0.45))
+			_draw_cap(a, cx, cy, origin, tile, not _solid(lf), not _solid(rt))
 	if not _solid(dn):
-		draw_rect(Rect2(origin + Vector2(0, tile - 2.0), Vector2(tile, 2.0)), rim)
 		## Drips / roots hanging off ceilings.
 		var hh := TerrainLook.hash2(cx, cy)
 		if hh > 0.72:
 			var dx := floorf(hh * 97.0) - floorf(hh * 97.0 / tile) * tile
-			draw_rect(Rect2(origin + Vector2(dx, tile), Vector2(1.0, 1.0 + floorf(hh * 3.0))), Color(rim, 0.55))
-	if not _solid(lf):
-		draw_rect(Rect2(origin, Vector2(2.0, tile)), Color(rim, rim.a * 0.85))
-	if not _solid(rt):
-		draw_rect(Rect2(origin + Vector2(tile - 2.0, 0), Vector2(2.0, tile)), Color(rim, rim.a * 0.85))
+			if dx >= 5.0 and dx <= tile - 6.0: ## not under a rounded corner
+				draw_rect(Rect2(origin + Vector2(dx, tile), Vector2(1.0, 1.0 + floorf(hh * 3.0))), Color(rim, 0.55))
 
 
 func _sky_open_above(cx: int, cy: int) -> bool:
@@ -192,7 +183,19 @@ func _sky_open_above(cx: int, cy: int) -> bool:
 	return true
 
 
-func _draw_cap(a: int, cx: int, cy: int, origin: Vector2, tile: float) -> bool:
+## How far down the tile's top edge starts in column px, for a corner rounded by
+## tools/gen_tile_edges.py (CORNER_R art px at WorldTiles.ART_SCALE).
+const CORNER_R_WORLD := 4.5
+
+
+static func corner_drop(px: float, rounded: bool) -> float:
+	if not rounded or px >= CORNER_R_WORLD:
+		return 0.0
+	var d := CORNER_R_WORLD - px - 0.5
+	return ceilf(CORNER_R_WORLD - sqrt(maxf(CORNER_R_WORLD * CORNER_R_WORLD - d * d, 0.0)))
+
+
+func _draw_cap(a: int, cx: int, cy: int, origin: Vector2, tile: float, open_left: bool = false, open_right: bool = false) -> bool:
 	var cap := TerrainLook.cap_for(a, _season)
 	if cap.is_empty():
 		return false
@@ -203,9 +206,11 @@ func _draw_cap(a: int, cx: int, cy: int, origin: Vector2, tile: float) -> bool:
 	for px in int(tile):
 		var hh := TerrainLook.hash2(cx * 16 + px, cy)
 		var depth := 3.0 + floorf(hh * 3.0)
-		draw_rect(Rect2(origin + Vector2(px, 0), Vector2(1.0, depth)), base)
+		## Follow the rounded corners of the tile under the cap.
+		var drop := maxf(corner_drop(float(px), open_left), corner_drop(tile - 1.0 - float(px), open_right))
+		draw_rect(Rect2(origin + Vector2(px, drop), Vector2(1.0, depth)), base)
 		if hh > 0.5:
-			draw_rect(Rect2(origin + Vector2(px, 0), Vector2(1.0, 1.0)), light)
+			draw_rect(Rect2(origin + Vector2(px, drop), Vector2(1.0, 1.0)), light)
 	## Tufts poking into the air cell above.
 	if tuft > 0:
 		for i in 5:
@@ -213,6 +218,8 @@ func _draw_cap(a: int, cx: int, cy: int, origin: Vector2, tile: float) -> bool:
 			if hh2 < 0.35:
 				continue
 			var bx := floorf(hh2 * 977.0) - floorf(hh2 * 977.0 / tile) * tile
+			if (open_left and bx < CORNER_R_WORLD) or (open_right and bx > tile - 1.0 - CORNER_R_WORLD):
+				continue
 			var bh := 1.0 + floorf(hh2 * float(tuft))
 			draw_rect(Rect2(origin + Vector2(bx, -bh), Vector2(1.0, bh)), base)
 			draw_rect(Rect2(origin + Vector2(bx, -bh), Vector2(1.0, 1.0)), light)

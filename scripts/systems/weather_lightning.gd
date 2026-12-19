@@ -9,6 +9,9 @@ const INTERVAL_MAX := 38.0
 const BOLT_LIFE := 0.32
 const FLASH_ALPHA := 0.13
 
+## Ground point of each bolt (world space); EventSystem uses it for storm damage.
+signal struck(ground: Vector2)
+
 var flash_host: CanvasLayer
 var intensity: float = 1.0
 
@@ -56,9 +59,23 @@ func strike() -> void:
 	if view.size.x <= 1.0:
 		return
 	var x := view.position.x + view.size.x * _rng.randf_range(0.15, 0.85)
-	var top := Vector2(x, view.position.y - 8.0)
-	var ground_y := _surface_y_at(x, view.end.y)
-	_points = _jag(top, Vector2(x + _rng.randf_range(-40.0, 40.0), ground_y), 14, 10.0)
+	strike_at(x + _rng.randf_range(-40.0, 40.0), x)
+
+
+## Bolt that lands at world x `ground_x` (aimed storm bolts). `top_x` is where it leaves the sky;
+## `ground_y` overrides the generated surface height (real terrain from the caller).
+func strike_at(ground_x: float, top_x: float = NAN, ground_y: float = NAN) -> void:
+	var view := _view_rect()
+	if view.size.x <= 1.0:
+		return
+	if is_nan(top_x):
+		top_x = ground_x + _rng.randf_range(-30.0, 30.0)
+	var top := Vector2(top_x, view.position.y - 8.0)
+	if is_nan(ground_y):
+		ground_y = _surface_y_at(ground_x, view.end.y)
+	_points = _jag(top, Vector2(ground_x, ground_y), 14, 10.0)
+	_points[_points.size() - 1] = Vector2(ground_x, ground_y)
+	struck.emit(Vector2(ground_x, ground_y))
 	_forks.clear()
 	for i in 2:
 		var at := _points[_rng.randi_range(3, _points.size() - 4)]

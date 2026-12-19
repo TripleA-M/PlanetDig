@@ -33,6 +33,18 @@ const SCRAP_SEAM := 20 ## TileSet source 11.
 const TOXIC_ROCK := 21 ## TileSet source 12.
 const MAGMA_SEAM := 22 ## Diggable magma band; TileSet source 13.
 const SCAFFOLD := 23 ## Player-placed platform block (Scaffold item); TileSet source 14.
+## 0.7.59 discoveries (DiscoveryCatalog / DiscoveryPlanner). TileSet sources 15–18.
+const RUIN_BRICK := 24 ## Ancient brick: ruin walls and landmarks.
+const RELIC_CACHE := 25 ## Sealed cache inside ruins: breaking it rolls DiscoveryCatalog loot.
+const VAULT_SEAL := 26 ## Vault plating: no tool breaks it; a Vault Key opens the whole vault.
+const FOSSIL := 27 ## Bones in stone: drops a fossil.
+const METEORITE := 28 ## Fallen star rock from a meteor strike: drops star iron.
+## Starter surface veins (SurfaceVeinCatalog): hands can mine them; they never regrow.
+const COPPER_VEIN := 29
+const SCRAP_VEIN := 30
+const FROST_VEIN := 31
+const EMBER_VEIN := 32
+const FUSED_GLASS := 33 ## Storm bolt fused the ground: rare storm-event spawn.
 const HULL := MAGMA_ROCK ## Legacy alias (old hull / fused earth).
 
 const SAND_SOURCE_ID := 1
@@ -49,6 +61,16 @@ const SCRAP_SOURCE_ID := 11
 const TOXIC_SOURCE_ID := 12
 const MAGMA_SEAM_SOURCE_ID := 13
 const SCAFFOLD_SOURCE_ID := 14
+const RUIN_BRICK_SOURCE_ID := 15
+const RELIC_CACHE_SOURCE_ID := 16
+const VAULT_SEAL_SOURCE_ID := 17
+const FOSSIL_SOURCE_ID := 18
+const METEORITE_SOURCE_ID := 19
+const COPPER_VEIN_SOURCE_ID := 20
+const SCRAP_VEIN_SOURCE_ID := 21
+const FROST_VEIN_SOURCE_ID := 22
+const EMBER_VEIN_SOURCE_ID := 23
+const FUSED_GLASS_SOURCE_ID := 24
 
 ## Legacy alias used by older dig sites.
 const ORE := MINERAL
@@ -65,6 +87,7 @@ static func is_biome_single(atlas_x: int) -> bool:
 		or atlas_x == TOXIC_ROCK
 		or atlas_x == MAGMA_SEAM
 		or atlas_x == SCAFFOLD
+		or (atlas_x >= RUIN_BRICK and atlas_x <= FUSED_GLASS)
 	)
 
 
@@ -99,6 +122,26 @@ static func paint_source_id(atlas_x: int) -> int:
 			return MAGMA_SEAM_SOURCE_ID
 		SCAFFOLD:
 			return SCAFFOLD_SOURCE_ID
+		RUIN_BRICK:
+			return RUIN_BRICK_SOURCE_ID
+		RELIC_CACHE:
+			return RELIC_CACHE_SOURCE_ID
+		VAULT_SEAL:
+			return VAULT_SEAL_SOURCE_ID
+		FOSSIL:
+			return FOSSIL_SOURCE_ID
+		METEORITE:
+			return METEORITE_SOURCE_ID
+		COPPER_VEIN:
+			return COPPER_VEIN_SOURCE_ID
+		SCRAP_VEIN:
+			return SCRAP_VEIN_SOURCE_ID
+		FROST_VEIN:
+			return FROST_VEIN_SOURCE_ID
+		EMBER_VEIN:
+			return EMBER_VEIN_SOURCE_ID
+		FUSED_GLASS:
+			return FUSED_GLASS_SOURCE_ID
 		_:
 			return SOURCE_ID
 
@@ -118,10 +161,35 @@ static func paint_atlas(atlas_x: int) -> int:
 const PAINT_VARIANTS := 4
 
 
-## Atlas coords for painting a cell: column from the logical id, row = stable per-cell variant.
-static func paint_coords(atlas_x: int, cell: Vector2i) -> Vector2i:
+## Shaped-edge groups per texture (tools/gen_tile_edges.py): row = mask * PAINT_VARIANTS + variant.
+## Mask bits: which sides border air. Lake water always paints square (mask 0).
+const EDGE_UP := 1
+const EDGE_RIGHT := 2
+const EDGE_DOWN := 4
+const EDGE_LEFT := 8
+const EDGE_MASKS := 16
+
+
+## Atlas coords for painting a cell: column from the logical id, row = stable per-cell variant
+## inside the edge group for `edge_mask` (0 = no side open: the plain hand-made rows).
+static func paint_coords(atlas_x: int, cell: Vector2i, edge_mask: int = 0) -> Vector2i:
 	var h: int = cell.x * 73856093 ^ cell.y * 19349663
-	return Vector2i(paint_atlas(atlas_x), posmod(h, PAINT_VARIANTS))
+	var m := 0 if atlas_x == LAKE else clampi(edge_mask, 0, EDGE_MASKS - 1)
+	return Vector2i(paint_atlas(atlas_x), m * PAINT_VARIANTS + posmod(h, PAINT_VARIANTS))
+
+
+## Which sides of a block border air (neighbour atlases up, right, down, left).
+static func edge_mask_from(up: int, right: int, down: int, left: int) -> int:
+	var m := 0
+	if up < 0:
+		m |= EDGE_UP
+	if right < 0:
+		m |= EDGE_RIGHT
+	if down < 0:
+		m |= EDGE_DOWN
+	if left < 0:
+		m |= EDGE_LEFT
+	return m
 
 
 ## Loose ground that falls when unsupported (FallingBlockSystem).
@@ -168,11 +236,13 @@ static func is_void(atlas_x: int) -> bool:
 ## Tool tier required (separate from dig_hp): 0=Hands … 5=Singularity.
 static func dig_hardness(atlas_x: int) -> int:
 	match atlas_x:
-		DIRT, GRASS, SAND, SNOW, ASH, MUD, VOID_SOIL, TOXIC_ROCK, ARTIFACT, MINERAL, SCAFFOLD:
+		DIRT, GRASS, SAND, SNOW, ASH, MUD, VOID_SOIL, TOXIC_ROCK, ARTIFACT, MINERAL, SCAFFOLD, RELIC_CACHE:
 			return 0 ## Hands can break soft ground / surface loot
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, FUSED_GLASS:
+			return 0 ## Starter veins: hands can mine them
 		SANDSTONE, PRISM_CRUST:
 			return 0 ## Biome topsoil (dirt-equivalent ground)
-		STONE, ICE, IRON_ROCK:
+		STONE, ICE, IRON_ROCK, RUIN_BRICK, FOSSIL, METEORITE:
 			return 1 ## Pickaxe (topsoil ICE is softened per cell, see cell_dig_hardness)
 		DEEP_STONE, SCRAP_SEAM, MAGMA_SEAM:
 			return 2 ## Drill
@@ -180,8 +250,8 @@ static func dig_hardness(atlas_x: int) -> int:
 			return 3 ## Plasma bit
 		VOID:
 			return 5 ## Singularity Drill
-		LAKE, MAGMA_ROCK:
-			return 99 ## Not diggable
+		LAKE, MAGMA_ROCK, VAULT_SEAL:
+			return 99 ## Not diggable (vault seals open with a Vault Key)
 		_:
 			return 99
 
@@ -205,8 +275,16 @@ static func dig_hp(atlas_x: int) -> int:
 			return BIOME_SUB_HP
 		DIRT, MUD, VOID_SOIL, PRISM_CRUST, TOXIC_ROCK:
 			return DIRT_HP
-		ARTIFACT:
+		ARTIFACT, RELIC_CACHE:
 			return 6
+		RUIN_BRICK, FOSSIL:
+			return 7
+		METEORITE:
+			return 9
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN:
+			return 5
+		FUSED_GLASS:
+			return 4
 		MINERAL:
 			return 8 ## Ore pocket in soft ground — more taps
 		STONE, ICE, IRON_ROCK:
@@ -272,6 +350,12 @@ static func ore_yield(atlas_x: int) -> int:
 			return 2
 		ARTIFACT:
 			return 3
+		FOSSIL:
+			return 1
+		METEORITE:
+			return 3
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN:
+			return 3
 		CRYSTAL, DIAMOND:
 			return 1
 		SCRAP_SEAM:
@@ -320,6 +404,24 @@ static func debris_color(atlas_x: int) -> Color:
 			return Color(0.3, 0.55, 0.9)
 		MAGMA_ROCK, MAGMA_SEAM:
 			return Color(0.85, 0.28, 0.12)
+		RUIN_BRICK, FOSSIL:
+			return Color(0.72, 0.66, 0.54)
+		RELIC_CACHE:
+			return Color(0.6, 0.42, 0.22)
+		VAULT_SEAL:
+			return Color(0.42, 0.3, 0.66)
+		METEORITE:
+			return Color(0.95, 0.45, 0.15)
+		COPPER_VEIN:
+			return Color(0.85, 0.5, 0.25)
+		SCRAP_VEIN:
+			return Color(0.6, 0.62, 0.68)
+		FROST_VEIN:
+			return Color(0.65, 0.85, 0.95)
+		EMBER_VEIN:
+			return Color(0.95, 0.5, 0.15)
+		FUSED_GLASS:
+			return Color(0.55, 0.9, 1.0)
 		_:
 			return Color(0.5, 0.5, 0.5)
 

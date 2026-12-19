@@ -2,14 +2,14 @@
 
 [ext_resource type="Script" uid="uid://bnt360tj511sx" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Shader" uid="uid://cadnte8s5ipk7" path="res://addons/lit/shaders/receiver/lit_receiver_fast.gdshader" id="2_p47bc"]
-[ext_resource type="Texture2D" path="res://art/player/robot_sheet.png" id="2_tex"]
+[ext_resource type="Texture2D" uid="uid://dyq7wtug6ca0q" path="res://art/player/robot_sheet.png" id="2_tex"]
 [ext_resource type="Script" uid="uid://drrhypxeb6nsg" path="res://addons/lit/nodes/lit_sprite_2d.gd" id="3_lit"]
 [ext_resource type="Script" uid="uid://cpa2qb3trjq4k" path="res://addons/lit/nodes/lit_point_light_2d.gd" id="4_lamp"]
 [ext_resource type="Script" uid="uid://bnvd36uj6yfcj" path="res://scripts/player/held_item.gd" id="5_held"]
-[ext_resource type="Script" path="res://scripts/player/headlamp.gd" id="9_headlamp"]
 [ext_resource type="Script" uid="uid://u3ftlhyqb5g1" path="res://scripts/player/dig_drone.gd" id="6_drone"]
-[ext_resource type="Script" path="res://scripts/player/player_juice.gd" id="7_juice"]
-[ext_resource type="Script" path="res://scripts/player/robot_animator.gd" id="8_anim"]
+[ext_resource type="Script" uid="uid://ch8f04h2gpcf8" path="res://scripts/player/player_juice.gd" id="7_juice"]
+[ext_resource type="Script" uid="uid://dn7geejovicej" path="res://scripts/player/robot_animator.gd" id="8_anim"]
+[ext_resource type="Script" uid="uid://c3eixgew2stqr" path="res://scripts/player/headlamp.gd" id="9_headlamp"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_75vfm"]
 shader = ExtResource("2_p47bc")
@@ -68,7 +68,7 @@ explosiveness = 0.9
 z_index = 6
 script = ExtResource("5_held")
 
-[node name="Headlamp" type="Node2D" parent="."]
+[node name="Headlamp" type="Node2D" parent="." unique_id=962041935]
 position = Vector2(0, -6)
 script = ExtResource("9_headlamp")
 lit_version = "1.1.6"
@@ -81,8 +81,8 @@ spot_softness = 0.55
 z_index = 7
 script = ExtResource("6_drone")
 
-[node name="Juice" type="Node2D" parent="."]
+[node name="Juice" type="Node2D" parent="." unique_id=982633593]
 script = ExtResource("7_juice")
 
-[node name="Animator" type="Node" parent="."]
+[node name="Animator" type="Node" parent="." unique_id=1662455065]
 script = ExtResource("8_anim")

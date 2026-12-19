@@ -9,6 +9,7 @@ const SETTINGS_PATH := "user://settings.cfg"
 
 var _vol: HSlider
 var _fx: HSlider
+var _shake: HSlider
 var _fullscreen: CheckButton
 var _weather: CheckButton
 var _tips: CheckButton
@@ -49,6 +50,7 @@ func _ready() -> void:
 	v.add_child(DigMenuChrome.category_header("AUDIO & DISPLAY"))
 	_vol = _add_slider(v, "Master volume", 1.0, _set_volume)
 	_fx = _add_slider(v, "FX intensity", 1.5, FXLibrary.set_fx_intensity)
+	_shake = _add_slider(v, "Screen shake", 1.5, FXLibrary.set_screen_shake)
 	_fullscreen = _add_check(v, "Fullscreen", func(on: bool) -> void:
 		DisplayServer.window_set_mode(
 			DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED
@@ -99,14 +101,14 @@ func _ready() -> void:
 	_back.pressed.connect(close)
 	v.add_child(_back)
 
-	var chain: Array = [_vol, _fx, _fullscreen, _weather, _tips]
+	var chain: Array = [_vol, _fx, _shake, _fullscreen, _weather, _tips]
 	if _build_mode.visible:
 		chain.append(_build_mode)
 	chain.append(_reset)
 	chain.append(_back)
 	DigMenuChrome.wire_vertical_focus(chain)
 	## Sliders keep left/right for adjusting.
-	for s in [_vol, _fx]:
+	for s in [_vol, _fx, _shake]:
 		(s as Control).focus_neighbor_left = NodePath()
 		(s as Control).focus_neighbor_right = NodePath()
 	UiJuice.wire_focus(self)
@@ -117,6 +119,7 @@ func open() -> void:
 	_disarm_reset()
 	_vol.value = 0.0 if AudioServer.is_bus_mute(0) else db_to_linear(AudioServer.get_bus_volume_db(0))
 	_fx.value = FXLibrary.get_fx_intensity()
+	_shake.value = FXLibrary.get_screen_shake()
 	_fullscreen.set_pressed_no_signal(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_weather.set_pressed_no_signal(FXLibrary.is_weather_enabled())
 	_tips.set_pressed_no_signal(TipCatalog.is_enabled() or BuildMode.enabled())
@@ -158,6 +161,7 @@ func _save() -> void:
 	cfg.set_value("display", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	cfg.set_value("display", "fx_intensity", FXLibrary.get_fx_intensity())
 	cfg.set_value("display", "weather_enabled", FXLibrary.is_weather_enabled())
+	cfg.set_value("display", "screen_shake", FXLibrary.get_screen_shake())
 	cfg.save(SETTINGS_PATH)
 
 

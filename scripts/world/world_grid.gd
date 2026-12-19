@@ -91,8 +91,8 @@ func is_empty(x: int, y: int) -> bool:
 	return get_effective(x, y) == EMPTY
 
 
-func count_solid() -> int:
-	return chunks.count_solid()
+func count_solid(loaded_only: bool = false) -> int:
+	return chunks.count_solid(loaded_only)
 
 
 func find_atlas(atlas_x: int) -> Vector2i:

@@ -41,6 +41,7 @@ func open_panel() -> void:
 	_show_select_page()
 	_refresh()
 	_rebuild_perm_grid()
+	_focus_select_page()
 
 
 func close_panel() -> void:
@@ -49,15 +50,16 @@ func close_panel() -> void:
 	closed.emit()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## The choice is modal: no menu may open over it and take the keyboard focus.
+func _input(event: InputEvent) -> void:
 	if not _open:
 		return
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("inventory") or event.is_action_pressed("skill_tree"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel"):
 		if _page_confirm.visible:
 			_show_select_page()
-		else:
-			## Prestige flow expects a choice; Esc backs confirm only.
-			pass
+		## Prestige flow expects a choice; Esc backs out of the confirm page only.
 		get_viewport().set_input_as_handled()
 
 
@@ -219,6 +221,15 @@ func _show_select_page() -> void:
 	_page_select.visible = true
 	_page_confirm.visible = false
 	_update_continue_enabled()
+	if _open and _continue_btn != null and not _continue_btn.disabled:
+		_continue_btn.grab_focus()
+
+
+func _focus_select_page() -> void:
+	for b: Button in _perm_buttons.values():
+		b.grab_focus()
+		return
+	_continue_btn.grab_focus()
 
 
 func _show_confirm_page() -> void:
@@ -234,6 +245,7 @@ func _rebuild_perm_grid() -> void:
 	if grid == null:
 		return
 	for c in grid.get_children():
+		grid.remove_child(c)
 		c.queue_free()
 	_perm_buttons.clear()
 	var state := GameStateStore.get_state()
@@ -255,6 +267,7 @@ func _rebuild_perm_grid() -> void:
 		btn.text = _perm_button_text(state, opt)
 		btn.tooltip_text = str(opt.get("desc", ""))
 		btn.pressed.connect(_on_perm_selected.bind(id))
+		btn.focus_entered.connect(_show_perm_hint.bind(id, false))
 		grid.add_child(btn)
 		_perm_buttons[id] = btn
 	var focus_chain: Array = []
@@ -326,12 +339,19 @@ func _on_perm_selected(perm_id: String) -> void:
 	_selected_id = perm_id
 	_highlight_selection()
 	_update_continue_enabled()
+	_show_perm_hint(perm_id, true)
+	_continue_btn.grab_focus()
+
+
+## Tooltips need a mouse, so the description follows the keyboard focus.
+func _show_perm_hint(perm_id: String, selected: bool) -> void:
 	var state := GameStateStore.get_state()
 	if state == null:
 		return
 	for opt in state.rebirth_options():
 		if str(opt.get("id", "")) == perm_id:
-			_select_hint.text = "Selected: %s — %s" % [opt.get("name", "?"), opt.get("desc", "")]
+			var lead := "Selected: " if selected or perm_id == _selected_id else ""
+			_select_hint.text = "%s%s — %s" % [lead, opt.get("name", "?"), opt.get("desc", "")]
 			break
 
 

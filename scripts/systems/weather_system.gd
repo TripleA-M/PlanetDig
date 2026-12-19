@@ -29,6 +29,8 @@ var _wet_sheen: TextureRect
 var _surface_rain: SurfacePrecip
 var _lightning: WeatherLightning
 ## Random weather spell: reroll `_spell_roll` (kind) and `_spell_strength` every spell.
+## Event storm (EventSystem): seconds left of forced storm weather.
+var storm_left: float = 0.0
 var _spell_rng := RandomNumberGenerator.new()
 var _spell_left: float = 0.0
 var _spell_roll: float = 0.5
@@ -78,6 +80,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if storm_left > 0.0:
+		storm_left -= delta
+		if storm_left <= 0.0:
+			storm_left = 0.0
+			_refresh()
 	_spell_left -= delta
 	if _spell_left <= 0.0:
 		_new_spell()
@@ -224,11 +231,25 @@ func _update_lightning() -> void:
 		_lightning = WeatherLightning.new()
 		_lightning.flash_host = _fx_ui
 		_fx_world.add_child(_lightning)
-	_lightning.set_active(WeatherCatalog.has_lightning(current_kind), _applied_fx_intensity)
+	var storm := storm_left > 0.0 and _last_near_surface
+	_lightning.set_active(WeatherCatalog.has_lightning(current_kind) or storm,
+		_applied_fx_intensity * (1.5 if storm else 1.0))
 
 
 func get_lightning() -> WeatherLightning:
+	if _lightning == null or not is_instance_valid(_lightning):
+		_update_lightning()
 	return _lightning
+
+
+## Start (or extend) an event storm: forced storm weather and lightning for `seconds`.
+func start_storm(seconds: float) -> void:
+	storm_left = maxf(storm_left, seconds)
+	_refresh()
+
+
+func is_storm() -> bool:
+	return storm_left > 0.0
 
 
 func _ensure_surface_rain() -> void:
@@ -297,7 +318,10 @@ func _refresh() -> void:
 	var actual := WeatherCatalog.CLEAR
 	if _last_near_surface:
 		actual = WeatherCatalog.weather_roll(_last_season, _last_biome, _spell_roll)
+		if storm_left > 0.0:
+			actual = WeatherCatalog.storm_kind(_last_biome)
 	state.current_weather = actual
+	state.weather_storm = storm_left > 0.0
 	if _last_weather_enabled and _last_fx_intensity > 0.001:
 		want = actual
 	_apply_weather(want)

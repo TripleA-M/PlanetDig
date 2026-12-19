@@ -132,10 +132,17 @@ func clamp_to_cave_band(x: int, y: int) -> int:
 func strip_outside_cave_bands() -> void:
 	## Clear any open/skeleton cells that escaped into dirt or crystal.
 	_ensure_surface_cache()
+	## Band limits depend only on the column surface; a few surfaces repeat across hundreds
+	## of columns, so work each out once (this ran several times per planet build).
+	var bands := {}
 	for x in width:
 		var surface: int = _surface_cache[x]
-		var y0: int = cave_band_y_min(surface)
-		var y1: int = cave_band_y_max(surface, height)
+		var band: Vector2i = bands.get(surface, Vector2i(-1, -1))
+		if band.x < 0:
+			band = Vector2i(cave_band_y_min(surface), cave_band_y_max(surface, height))
+			bands[surface] = band
+		var y0: int = band.x
+		var y1: int = band.y
 		for y in height:
 			if y >= y0 and y <= y1:
 				continue

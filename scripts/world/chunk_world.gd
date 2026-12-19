@@ -18,6 +18,10 @@ var _loaded: Dictionary = {}
 var changes: Dictionary = {}
 ## Virtual chunk coords currently painted on the TileMapLayer.
 var _painted_virtual: Dictionary = {}
+## Layer last painted; cells whose neighbours change are repainted (shaped edges follow digs).
+var _layer: TileMapLayer
+## Virtual cells waiting for an edge repaint (flushed once per frame, deferred).
+var _dirty: Dictionary = {}
 
 
 func setup(p_seed: int, p_circumference: int, p_height: int, p_surface_y: int) -> void:
@@ -82,6 +86,7 @@ func dig_out(cell: Vector2i) -> void:
 	if c.y < 0 or c.y >= height:
 		return
 	changes[c] = EMPTY
+	_queue_repaint(cell)
 
 
 func set_change(cell: Vector2i, atlas: int) -> void:
@@ -89,6 +94,7 @@ func set_change(cell: Vector2i, atlas: int) -> void:
 	if c.y < 0 or c.y >= height:
 		return
 	changes[c] = atlas
+	_queue_repaint(cell)
 
 
 func erase_change_air(cell: Vector2i) -> void:
@@ -100,25 +106,32 @@ func clear_all_loaded() -> void:
 	_painted_virtual.clear()
 
 
-func count_solid() -> int:
-	## Sample chunks across the world and extrapolate (avoids loading everything).
+## Estimated solid cells: samples chunks across the world and extrapolates. loaded_only
+## samples just the chunks already in memory (no generation; the build log uses it).
+func count_solid(loaded_only: bool = false) -> int:
 	var sample_solid: int = 0
 	var sample_cells: int = 0
-	var cx_step: int = maxi(1, chunks_x() / 8)
-	var cy_step: int = maxi(1, chunks_y() / 6)
-	for cy in range(0, chunks_y(), cy_step):
-		for cx in range(0, chunks_x(), cx_step):
-			var ch := Vector2i(cx, cy)
-			_ensure_loaded(ch)
-			var data: PackedInt32Array = _loaded[ch]
-			for i in data.size():
-				var lx: int = i % CHUNK_SIZE
-				var ly: int = int(i / CHUNK_SIZE)
-				var cell := Vector2i(ch.x * CHUNK_SIZE + lx, ch.y * CHUNK_SIZE + ly)
-				var a: int = get_effective(cell)
-				sample_cells += 1
-				if a != EMPTY and WorldTiles.is_solid(a):
-					sample_solid += 1
+	var picks: Array[Vector2i] = []
+	if loaded_only:
+		for ch in _loaded:
+			picks.append(ch)
+	else:
+		var cx_step: int = maxi(1, chunks_x() / 8)
+		var cy_step: int = maxi(1, chunks_y() / 6)
+		for cy in range(0, chunks_y(), cy_step):
+			for cx in range(0, chunks_x(), cx_step):
+				picks.append(Vector2i(cx, cy))
+	for ch in picks:
+		_ensure_loaded(ch)
+		var data: PackedInt32Array = _loaded[ch]
+		for i in data.size():
+			var lx: int = i % CHUNK_SIZE
+			var ly: int = int(i / CHUNK_SIZE)
+			var cell := Vector2i(ch.x * CHUNK_SIZE + lx, ch.y * CHUNK_SIZE + ly)
+			var a: int = get_effective(cell)
+			sample_cells += 1
+			if a != EMPTY and WorldTiles.is_solid(a):
+				sample_solid += 1
 	if sample_cells <= 0:
 		return 0
 	var total_cells: int = circumference * height
@@ -169,6 +182,12 @@ func sync_camera(layer: TileMapLayer, cam_center: Vector2, zoom: Vector2, vp_siz
 	var vcy1: int = int(floor(float(vy1) / float(CHUNK_SIZE)))
 
 	var needed: Dictionary = {}
+	## Load the whole window first so edge masks on chunk borders see their neighbours.
+	for vcy in range(vcy0, vcy1 + 1):
+		if vcy < 0 or vcy >= chunks_y():
+			continue
+		for vcx in range(vcx0, vcx1 + 1):
+			_ensure_loaded(Vector2i(posmod(vcx, chunks_x()), vcy))
 	for vcy in range(vcy0, vcy1 + 1):
 		if vcy < 0 or vcy >= chunks_y():
 			continue
@@ -205,6 +224,12 @@ func ensure_virtual_window(layer: TileMapLayer, vx0: int, vy0: int, vx1: int, vy
 	var vcx1: int = int(floor(float(vx1) / float(CHUNK_SIZE)))
 	var vcy1: int = int(floor(float(vy1) / float(CHUNK_SIZE)))
 	var needed: Dictionary = {}
+	## Load the whole window first so edge masks on chunk borders see their neighbours.
+	for vcy in range(vcy0, vcy1 + 1):
+		if vcy < 0 or vcy >= chunks_y():
+			continue
+		for vcx in range(vcx0, vcx1 + 1):
+			_ensure_loaded(Vector2i(posmod(vcx, chunks_x()), vcy))
 	for vcy in range(vcy0, vcy1 + 1):
 		if vcy < 0 or vcy >= chunks_y():
 			continue
@@ -250,7 +275,56 @@ func _ensure_loaded(ch: Vector2i) -> void:
 		ChunkCache.save_chunk(ch, data)
 
 
+## Sides of a (virtual) cell that border air: picks the shaped-edge tile row.
+## Neighbours in chunks that are not loaded count as solid (no extra chunk generation;
+## the paint window has off-screen margin chunks, so visible edges are always right).
+func edge_mask(vcell: Vector2i) -> int:
+	return WorldTiles.edge_mask_from(
+		_peek(vcell + Vector2i(0, -1)), _peek(vcell + Vector2i(1, 0)),
+		_peek(vcell + Vector2i(0, 1)), _peek(vcell + Vector2i(-1, 0)))
+
+
+func _peek(cell: Vector2i) -> int:
+	if cell.y < 0 or cell.y >= height:
+		return EMPTY
+	var c := wrap_cell(cell)
+	if changes.has(c):
+		return int(changes[c])
+	var ch := cell_to_chunk(c)
+	if not _loaded.has(ch):
+		return 0
+	var data: PackedInt32Array = _loaded[ch]
+	return int(data[(c.y - ch.y * CHUNK_SIZE) * CHUNK_SIZE + (c.x - ch.x * CHUNK_SIZE)])
+
+
+func _queue_repaint(vcell: Vector2i) -> void:
+	if _layer == null:
+		return
+	if _dirty.is_empty():
+		_flush_repaint.call_deferred()
+	for off in [Vector2i.ZERO, Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+		_dirty[vcell + off] = true
+
+
+func _flush_repaint() -> void:
+	if _layer == null or not is_instance_valid(_layer):
+		_dirty.clear()
+		return
+	for vcell in _dirty.keys():
+		var vch := Vector2i(floori(float(vcell.x) / CHUNK_SIZE), floori(float(vcell.y) / CHUNK_SIZE))
+		if not _painted_virtual.has(vch):
+			continue
+		var atlas := get_effective(vcell)
+		if atlas == EMPTY or atlas == WorldTiles.AIR:
+			_layer.erase_cell(vcell)
+		else:
+			_layer.set_cell(vcell, WorldTiles.paint_source_id(atlas),
+				WorldTiles.paint_coords(atlas, wrap_cell(vcell), edge_mask(vcell)))
+	_dirty.clear()
+
+
 func _paint_virtual_chunk(layer: TileMapLayer, vch: Vector2i) -> void:
+	_layer = layer
 	if vch.y < 0 or vch.y >= chunks_y():
 		return
 	var cc := Vector2i(posmod(vch.x, chunks_x()), vch.y)
@@ -271,7 +345,7 @@ func _paint_virtual_chunk(layer: TileMapLayer, vch: Vector2i) -> void:
 				layer.set_cell(
 					vcell,
 					WorldTiles.paint_source_id(atlas),
-					WorldTiles.paint_coords(atlas, canon)
+					WorldTiles.paint_coords(atlas, canon, edge_mask(vcell))
 				)
 	_painted_virtual[vch] = true
 

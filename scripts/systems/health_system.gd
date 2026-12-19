@@ -21,11 +21,17 @@ var _dot_tick: float = 0.0
 var _dead: bool = false
 var _at_crash_site: bool = false
 var _crash_intro: CanvasLayer
+var _sprite: Sprite2D
+
+## Build mode cheat (Shift+F4): no damage from any source. Not saved.
+static var god_mode: bool = false
 
 
 func _ready() -> void:
 	add_to_group("health_system")
 	_player = get_node_or_null(player_path) as CharacterBody2D
+	if _player != null:
+		_sprite = _player.get_node_or_null("Sprite") as Sprite2D
 	if _player != null and _player.has_signal("landed"):
 		_player.connect("landed", _on_landed)
 	var st := GameStateStore.get_state()
@@ -52,7 +58,7 @@ func _on_landed(fall_speed: float) -> void:
 	if _grace > 0.0 or _dead:
 		return
 	var st := GameStateStore.get_state()
-	var resist := clampf(RigModCatalog.stat(st, RigModCatalog.FALL_RESIST), 0.0, 1.0)
+	var resist := clampf(RigModCatalog.stat(st, RigModCatalog.FALL_RESIST), -1.0, 1.0)
 	var dmg := roundf(HealthCatalog.fall_damage(fall_speed) * (1.0 - resist))
 	if dmg > 0.0:
 		_hurt(dmg, "fall")
@@ -123,9 +129,20 @@ func _active_hazards(st: GameStateStore) -> Array[String]:
 	return out
 
 
+## Damage from world sources (cave-ins, hazards, creatures). Respects grace and god mode.
+## Returns true if damage was applied.
+func hurt(amount: float, source: String) -> bool:
+	if _grace > 0.0 or _dead or amount <= 0.0:
+		return false
+	if _crash_intro != null and _crash_intro.visible:
+		return false
+	_hurt(amount, source)
+	return not god_mode
+
+
 func _hurt(amount: float, source: String) -> void:
 	var st := GameStateStore.get_state()
-	if st == null:
+	if st == null or god_mode:
 		return
 	_since_hurt = 0.0
 	st.damage_player(amount, source)
@@ -142,6 +159,7 @@ func _on_died(_source: String) -> void:
 	if _player != null:
 		_player.set_physics_process(false)
 		_player.velocity = Vector2.ZERO
+	_break_apart()
 	await get_tree().create_timer(HealthCatalog.RESPAWN_DELAY, true).timeout
 	_respawn()
 
@@ -168,6 +186,7 @@ func _respawn() -> void:
 	if _player != null:
 		_player.set_physics_process(true)
 		_player.velocity = Vector2.ZERO
+	_set_body_visible(true)
 	if st != null:
 		st.restore_full_hp()
 		st.request_save("respawn", false)
@@ -177,3 +196,20 @@ func _respawn() -> void:
 	respawned.emit()
 	if has_node("/root/Sfx"):
 		get_node("/root/Sfx").call("play", "respawn", 0.0)
+
+
+## Death: the robot falls apart into its own pixels; body hidden until respawn.
+func _break_apart() -> void:
+	if _sprite != null and FXLibrary.get_fx_intensity() > 0.001:
+		PixelBreakdown.spawn(_sprite)
+	_set_body_visible(false)
+	FXLibrary.camera_nudge(self, 2.0)
+
+
+func _set_body_visible(on: bool) -> void:
+	if _player == null:
+		return
+	for n in ["Sprite", "HeldItem", "DigDrone"]:
+		var c := _player.get_node_or_null(n) as CanvasItem
+		if c != null:
+			c.visible = on

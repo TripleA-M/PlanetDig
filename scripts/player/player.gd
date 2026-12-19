@@ -27,6 +27,8 @@ const AIR_JUMP_MULT := 0.88
 ## Emitted on touchdown with the downward speed at impact (fall damage, FX).
 signal landed(fall_speed: float)
 signal jumped(air: bool)
+## Action held this frame: the drill is out, pointing `dir` (creatures in reach get hit).
+signal drilling(dir: Vector2)
 
 
 func _ready() -> void:
@@ -78,6 +80,8 @@ func _physics_process(delta: float) -> void:
 			_dig.try_dig_targeted(global_position, aim)
 		else:
 			_dig_hold_active = false
+		if _dig_hold_active:
+			drilling.emit(Vector2(aim).normalized() if aim != Vector2i.ZERO else facing)
 
 	move_and_slide()
 	_after_move()

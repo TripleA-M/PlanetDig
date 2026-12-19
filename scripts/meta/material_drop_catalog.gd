@@ -62,8 +62,11 @@ static func roll(atlas_x: int, biome_id: String, layer_id: String, weather: Stri
 	if atlas_x == WorldTiles.SCAFFOLD:
 		return out
 	var mult := 1.0 + maxf(luck, 0.0)
+	var st := GameStateStore.get_state()
+	var storm := st != null and st.weather_storm
 	for rule in RULES:
-		if matches(rule, atlas_x, biome_id, layer_id, weather) and randf() < float(rule["chance"]) * mult:
+		var m := mult * (EventCatalog.STORM_DROP_MULT if storm and rule.has("weather") else 1.0)
+		if matches(rule, atlas_x, biome_id, layer_id, weather) and randf() < float(rule["chance"]) * m:
 			out.append({"id": str(rule["id"]), "amount": 1})
 	return out
 

@@ -179,6 +179,12 @@ var world_changes: Dictionary = {}
 var world_spawn_x: int = 0
 var world_spawn_y: int = 0
 var world_crater_floor_y: int = 0
+## Ruins, vaults and landmarks of this world (DiscoveryPlanner); kept until the next world.
+var discovery_sites: Array = []
+## Site keys the rig has logged in this world ("landmark:forest", "effigy:12,80").
+var logged_sites: PackedStringArray = PackedStringArray()
+## Rig logs recovered on this save (DiscoveryCatalog.LOGS indices, as strings). Kept on rebirth.
+var found_logs: PackedStringArray = PackedStringArray()
 
 ## Run skills (RunSkillCatalog) — reset on rebirth / new game.
 var skill_points: int = 0:
@@ -190,6 +196,8 @@ var skill_allocated: PackedStringArray = PackedStringArray()
 var skill_dig_range_bonus: float = 0.0
 var skill_ore_mult: float = 1.0
 var skill_flare_bonus: float = 0.0
+## Summed stats of owned run upgrades (RunSkillCatalog.apply); read via RigModCatalog.stat.
+var skill_stats: Dictionary = {}
 var skill_heat_stub: bool = false
 ## Heat resist for deep magma (Track 3); set by skill_heat_stub / tree_heat.
 var heat_resist: float = 0.0
@@ -204,6 +212,8 @@ var seen_biomes: PackedStringArray = PackedStringArray()
 var active_threats: PackedStringArray = PackedStringArray()
 ## Weather at the rig right now (WeatherSystem writes it; clear underground). Not saved.
 var current_weather: String = WeatherCatalog.CLEAR
+## True during an event storm (WeatherSystem.start_storm): weather drops are more common.
+var weather_storm: bool = false
 ## Robot hull points (run state, saved under run.hp). Max from HealthCatalog + Hull Plating stacks.
 var hp: float = 100.0
 ## Core Heart phase-2 stabilizer timer (seconds).
@@ -367,6 +377,8 @@ func clear_world_terrain_save() -> void:
 	world_spawn_x = 0
 	world_spawn_y = 0
 	world_crater_floor_y = 0
+	discovery_sites = []
+	logged_sites = PackedStringArray()
 
 
 func scrub_legacy_access_shaft_holes() -> int:
@@ -720,9 +732,13 @@ func _credit_skill_ore(amount: int) -> void:
 
 
 func try_spend_skill_point() -> bool:
-	if skill_points <= 0:
+	return try_spend_skill_points(1)
+
+
+func try_spend_skill_points(n: int) -> bool:
+	if n <= 0 or skill_points < n:
 		return false
-	skill_points -= 1
+	skill_points -= n
 	request_save("skill_spend", false)
 	return true
 
@@ -731,6 +747,8 @@ func set_skill_allocated(ids: PackedStringArray) -> void:
 	var learned := ids.size() > skill_allocated.size()
 	skill_allocated = ids.duplicate()
 	RunSkillCatalog.apply(self, skill_allocated)
+	if hp > max_hp():
+		hp = max_hp()
 	if learned:
 		skill_learned.emit()
 	request_save("skill_alloc", true)
@@ -777,7 +795,8 @@ func use_flare() -> bool:
 
 
 func max_hp() -> float:
-	return HealthCatalog.max_hp(item_count(ItemCatalog.HULL_PLATING)) + RigModCatalog.stat(self, RigModCatalog.MAX_HP)
+	return maxf(HealthCatalog.MIN_MAX_HP,
+		HealthCatalog.max_hp(item_count(ItemCatalog.HULL_PLATING)) + RigModCatalog.stat(self, RigModCatalog.MAX_HP))
 
 
 func is_dead() -> bool:
@@ -934,7 +953,7 @@ func clear_run_inventory() -> void:
 
 func dig_speed_multiplier() -> float:
 	var m: float = 1.0 + float(dig_level) * 0.35 + meta_dig_speed_bonus
-	m *= 1.0 + RigModCatalog.stat(self, RigModCatalog.DIG_SPEED)
+	m *= maxf(0.3, 1.0 + RigModCatalog.stat(self, RigModCatalog.DIG_SPEED))
 	if ration_buff_left > 0.0:
 		m *= RATION_DIG_MULT
 	m *= LayerThreatCatalog.dig_factor(active_threats)
@@ -944,7 +963,7 @@ func dig_speed_multiplier() -> float:
 
 
 func move_speed_multiplier() -> float:
-	var m: float = 1.0 + RigModCatalog.stat(self, RigModCatalog.MOVE_SPEED)
+	var m: float = maxf(0.4, 1.0 + RigModCatalog.stat(self, RigModCatalog.MOVE_SPEED))
 	m *= LayerThreatCatalog.move_factor(active_threats)
 	if meta_void_affinity and current_surface_biome == SurfaceBiomeCatalog.VOIDSCAR:
 		m *= 1.08
@@ -965,6 +984,33 @@ func advance_season() -> String:
 	season_elapsed_sec = 0.0
 	season_changed.emit(season_id)
 	return season_id
+
+
+static func _string_list(v: Variant) -> PackedStringArray:
+	var out := PackedStringArray()
+	if typeof(v) == TYPE_ARRAY:
+		for x in v as Array:
+			out.append(str(x))
+	return out
+
+
+## True only the first time this world logs this site.
+func mark_site_logged(key: String) -> bool:
+	if key == "" or logged_sites.has(key):
+		return false
+	logged_sites.append(key)
+	request_save("discovery", false)
+	return true
+
+
+## Next unread rig log index, or -1 when all are found. Marks it found.
+func take_next_log() -> int:
+	for i in DiscoveryCatalog.LOGS.size():
+		if not found_logs.has(str(i)):
+			found_logs.append(str(i))
+			request_save("log", false)
+			return i
+	return -1
 
 
 ## True only the first time this slot enters the biome.
@@ -1128,7 +1174,7 @@ func unlock_drone() -> void:
 
 
 func rebirth_options() -> Array[Dictionary]:
-	return [
+	var out: Array[Dictionary] = [
 		{"id": PERM_START_PICKAXE, "name": "Start with Pickaxe", "desc": "Begin runs at tool tier 1"},
 		{"id": PERM_MINIMAP, "name": "Cartographer", "desc": "Minimap unlocked every run"},
 		{"id": PERM_DRONE, "name": "Drone Bay", "desc": "Dig drone every run"},
@@ -1138,6 +1184,8 @@ func rebirth_options() -> Array[Dictionary]:
 		{"id": PERM_ORE_SENSE, "name": "Ore Sense", "desc": "+20% ore from digs permanently"},
 		{"id": PERM_VOID_AFFINITY, "name": "Void Affinity", "desc": "Faster dig/move in Voidscar"},
 	]
+	out.append_array(CorePerkCatalog.options())
+	return out
 
 
 ## True once a perk is taken (rebirth pick, shard buy, or legacy stack) for this save.
@@ -1213,6 +1261,7 @@ func reset_run_from_meta() -> void:
 	_autosave_accum = 0.0
 	## Prestige clears the bag — re-seed unlock bootstraps so new content stays usable.
 	regrant_unlock_bootstraps()
+	CorePerkCatalog.grant_run_start(self)
 
 
 ## Biome mats / void fragments granted on unlock survive rebirth (bag wipe otherwise softlocks T5).
@@ -1353,6 +1402,9 @@ func _build_save_dict() -> Dictionary:
 		"world_spawn_x": world_spawn_x,
 		"world_spawn_y": world_spawn_y,
 		"world_crater_floor_y": world_crater_floor_y,
+		"discovery_sites": discovery_sites.duplicate(true),
+		"logged_sites": Array(logged_sites),
+		"found_logs": Array(found_logs),
 		"home_biome_id": SurfaceBiomeCatalog.normalize_id(home_biome_id),
 		"crash_biome_id": SurfaceBiomeCatalog.normalize_id(crash_biome_id),
 		"core_shards": core_shards,
@@ -1530,6 +1582,10 @@ func _apply_save_dict(data: Dictionary) -> void:
 	current_surface_biome = home_biome_id
 	SurfaceBiomeMap.clear_cache()
 	world_crater_floor_y = int(data.get("world_crater_floor_y", 0))
+	var ds: Variant = data.get("discovery_sites", [])
+	discovery_sites = (ds as Array).duplicate(true) if typeof(ds) == TYPE_ARRAY else []
+	logged_sites = _string_list(data.get("logged_sites", []))
+	found_logs = _string_list(data.get("found_logs", []))
 	core_shards = int(data.get("core_shards", 0))
 	world_essence = int(data.get("world_essence", 0))
 	last_essence_world_level = int(data.get("last_essence_world_level", -1))
@@ -1674,6 +1730,7 @@ func begin_new_game(slot: int = -1) -> void:
 	meta_purchased = PackedStringArray()
 	rebirth_picks = PackedStringArray()
 	bench_level = 0
+	found_logs = PackedStringArray()
 	discovered = {}
 	seen_biomes = PackedStringArray()
 	core_shards = 0
@@ -1741,6 +1798,9 @@ func grant_dig_loot(atlas_x: int, ore_gained: int, cell_y: int = -1) -> void:
 		var ore_m := maxf(skill_ore_mult, 0.01) * (
 			1.0 + meta_ore_bonus + RigModCatalog.stat(self, RigModCatalog.ORE_YIELD)
 		)
+		## Deeper = richer (HazardCatalog: danger and reward both scale with depth).
+		if cell_y >= 0:
+			ore_m *= HazardCatalog.ore_mult(HazardCatalog.depth_frac(cell_y, surface_y_tiles, world_height_tiles))
 		var scaled: int = maxi(1, int(round(float(ore_gained) * ore_m)))
 		add_ore(scaled)
 	if atlas_x == WorldTiles.SCAFFOLD:
@@ -1755,6 +1815,9 @@ func grant_dig_loot(atlas_x: int, ore_gained: int, cell_y: int = -1) -> void:
 		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
 	## Soft/stone digs: unique + secondary mats from BiomeResourceCatalog.
 	var luck := RigModCatalog.stat(self, RigModCatalog.LOOT_LUCK)
+	## Starter surface veins: the biome's material.
+	for drop in SurfaceVeinCatalog.roll(atlas_x, current_surface_biome, luck):
+		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
 	for drop in DigLootCatalog.roll_biome_drops(current_surface_biome, atlas_x, luck):
 		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
 	## Block / layer / weather materials (MaterialDropCatalog).

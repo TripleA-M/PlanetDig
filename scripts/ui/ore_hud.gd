@@ -51,9 +51,9 @@ func _bind_dig_loot_fx() -> void:
 		dig.dig_blocked.connect(_on_dig_blocked)
 
 
-func _on_dig_blocked(_cell: Vector2i, _atlas_x: int, hardness: int) -> void:
-	if _save_label == null:
-		return
+func _on_dig_blocked(_cell: Vector2i, atlas_x: int, hardness: int) -> void:
+	if _save_label == null or atlas_x == WorldTiles.VAULT_SEAL:
+		return ## DiscoverySystem explains vault seals
 	var state := GameStateStore.get_state()
 	var msg := "Need stronger tool"
 	if hardness <= 0:

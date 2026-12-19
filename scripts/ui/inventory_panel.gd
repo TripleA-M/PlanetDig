@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## LAlt: inventory + crafting. DigTokens chrome; grid bag, recipe preview, tool path.
-## Keyboard: arrows select recipes, Space/Enter craft, 1–4 put the focused item (or the
-## recipe's product) on the hotbar, Esc/LAlt close. Recipes appear once their rarest component is known.
+## Keyboard: arrows move through tabs, bag, recipes and buttons. Space/Enter on a recipe asks to
+## confirm; a second press crafts, Esc cancels. 1–4 put the focused item (or the recipe's product)
+## on the hotbar, Esc/LAlt close. Recipes appear once their rarest component is known.
 
 
 const _GRID_COLS := 6
@@ -34,6 +35,7 @@ var _preview_desc: Label
 var _preview_mats: RichTextLabel
 var _mats_hdr: Control
 var _craft_btn: Button
+var _pending_id: String = "" ## recipe waiting for the confirming press
 var _upgrade_row: HBoxContainer
 var _craft_tab: String = Crafting.TAB_ALL
 var _selected_recipe_id: String = ""
@@ -68,7 +70,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _open and event.is_action_pressed("ui_cancel"):
-		toggle()
+		if _pending_id != "":
+			_cancel_confirm()
+		else:
+			toggle()
 		get_viewport().set_input_as_handled()
 		return
 	if _open:
@@ -99,6 +104,7 @@ func _assign_hotbar(index: int) -> void:
 
 func toggle() -> void:
 	_open = not _open
+	_disarm()
 	_root.visible = _open
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
@@ -181,7 +187,8 @@ func _build_ui() -> void:
 	hint_row.add_theme_constant_override("separation", DigTokens.SPACE_SM)
 	outer.add_child(hint_row)
 	hint_row.add_child(DigMenuChrome.prompt_caption([
-		{"action": "ui_up"}, {"action": "ui_down"}, " craft  ·  ",
+		{"action": "ui_up"}, {"action": "ui_down"}, {"action": "ui_left"}, {"action": "ui_right"}, " move  ·  ",
+		{"action": "ui_accept"}, " select, again to craft  ·  ",
 		{"action": "inventory"}, "/", {"action": "ui_cancel"}, " close",
 	]))
 	_hint = DigMenuChrome.muted_caption("1–4: focused item → hotbar")
@@ -243,6 +250,7 @@ func _build_inventory_column() -> Control:
 	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid_scroll.custom_minimum_size = Vector2(0, 320)
 	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	grid_scroll.follow_focus = true
 	col.add_child(grid_scroll)
 
 	_grid = GridContainer.new()
@@ -377,6 +385,7 @@ func _build_craft_column() -> Control:
 	_craft_btn.focus_mode = Control.FOCUS_ALL
 	_craft_btn.disabled = true
 	_craft_btn.pressed.connect(_on_craft_pressed)
+	_craft_btn.focus_exited.connect(_disarm)
 	pv.add_child(_craft_btn)
 
 	col.add_child(DigMenuChrome.category_header("TOOL PATH"))
@@ -396,6 +405,7 @@ func _on_inv_tab(cat: String) -> void:
 		if c is Button:
 			(c as Button).set_pressed_no_signal(str(c.get_meta("inv_cat", "")) == cat)
 	_refresh_grid()
+	_wire_focus_neighbors()
 
 
 func _on_craft_tab(tab: String) -> void:
@@ -444,6 +454,7 @@ func _on_item_discovered(_item_id: String) -> void:
 
 func _rebuild_recipe_list() -> void:
 	for c in _recipe_list.get_children():
+		_recipe_list.remove_child(c)
 		c.queue_free()
 	_recipe_buttons.clear()
 	var state := GameStateStore.get_state()
@@ -474,16 +485,63 @@ func _rebuild_recipe_list() -> void:
 	call_deferred("_wire_focus_neighbors")
 
 
+## Arrow-key map of the whole panel: bag tabs and grid on the left, craft tabs, recipes and the
+## Craft button on the right, Close above everything. Rebuilt whenever a list changes.
 func _wire_focus_neighbors() -> void:
-	var buttons: Array = []
-	for c in _recipe_list.get_children():
-		if c is Button:
-			buttons.append(c)
-	if _craft_btn != null:
-		buttons.append(_craft_btn)
-	if _close_btn != null:
-		buttons.append(_close_btn)
-	DigMenuChrome.wire_vertical_focus(buttons)
+	var inv_tabs := _buttons_in(_inv_tabs)
+	var craft_tabs := _buttons_in(_craft_tabs)
+	var items := _buttons_in(_grid)
+	var recipes := _buttons_in(_recipe_list)
+	var inv_tab := _active_tab(inv_tabs)
+	var craft_tab := _active_tab(craft_tabs)
+	var item: Button = inv_tab if items.is_empty() else items[0]
+	for b: Button in items:
+		if str(b.get_meta("item_id", "")) == _selected_item_id:
+			item = b
+	var recipe: Button = _recipe_buttons.get(_selected_recipe_id, null)
+	if recipe == null:
+		recipe = craft_tab if recipes.is_empty() else recipes[0]
+
+	_neighbors(_close_btn, inv_tab, craft_tab, _close_btn, craft_tab)
+	for i in inv_tabs.size():
+		var right: Button = inv_tabs[i + 1] if i + 1 < inv_tabs.size() else craft_tabs[0]
+		_neighbors(inv_tabs[i], inv_tabs[maxi(i - 1, 0)], right, _close_btn, item)
+	for i in craft_tabs.size():
+		var left: Button = craft_tabs[i - 1] if i > 0 else inv_tabs.back()
+		var below: Button = recipe if recipes.is_empty() else recipes[0]
+		_neighbors(craft_tabs[i], left, craft_tabs[mini(i + 1, craft_tabs.size() - 1)], _close_btn, below)
+	for i in items.size():
+		var col := i % _GRID_COLS
+		var left: Button = items[i - 1] if col > 0 else items[i]
+		var right: Button = items[i + 1] if col < _GRID_COLS - 1 and i + 1 < items.size() else recipe
+		var up: Button = items[i - _GRID_COLS] if i >= _GRID_COLS else inv_tab
+		var down: Button = items[mini(i + _GRID_COLS, items.size() - 1)]
+		if i / _GRID_COLS == (items.size() - 1) / _GRID_COLS:
+			down = items[i]
+		_neighbors(items[i], left, right, up, down)
+	for i in recipes.size():
+		var up: Button = recipes[i - 1] if i > 0 else craft_tab
+		var down: Button = recipes[mini(i + 1, recipes.size() - 1)]
+		_neighbors(recipes[i], item, _craft_btn, up, down)
+	_neighbors(_craft_btn, recipe, _craft_btn, craft_tab, _craft_btn)
+
+
+static func _buttons_in(box: Node) -> Array:
+	return box.get_children().filter(func(c: Node) -> bool: return c is Button and not c.is_queued_for_deletion())
+
+
+static func _active_tab(tabs: Array) -> Button:
+	for b: Button in tabs:
+		if b.button_pressed:
+			return b
+	return tabs[0]
+
+
+static func _neighbors(c: Control, left: Control, right: Control, up: Control, down: Control) -> void:
+	c.focus_neighbor_left = c.get_path_to(left)
+	c.focus_neighbor_right = c.get_path_to(right)
+	c.focus_neighbor_top = c.get_path_to(up)
+	c.focus_neighbor_bottom = c.get_path_to(down)
 
 
 func _focus_craft(prefer_id: String = "") -> void:
@@ -507,19 +565,60 @@ func _focus_craft(prefer_id: String = "") -> void:
 func _on_recipe_focused(recipe_id: String) -> void:
 	_selected_recipe_id = recipe_id
 	_refresh_preview()
+	_wire_focus_neighbors()
 
 
+## First press only selects and asks; nothing is crafted until it is confirmed.
 func _on_recipe_pressed(recipe_id: String) -> void:
 	_selected_recipe_id = recipe_id
 	_refresh_preview()
-	## Direct craft on list press keeps CraftPickaxeScenario + keyboard flow.
-	_try_craft(recipe_id)
+	_request_confirm()
 
 
 func _on_craft_pressed() -> void:
 	if _selected_recipe_id == "":
 		return
-	_try_craft(_selected_recipe_id)
+	if _pending_id == _selected_recipe_id:
+		_pending_id = ""
+		_try_craft(_selected_recipe_id)
+	else:
+		_request_confirm()
+
+
+func _request_confirm() -> void:
+	var state := GameStateStore.get_state()
+	var recipe := Crafting.recipe_by_id(_selected_recipe_id)
+	if state == null or recipe.is_empty():
+		return
+	if not Crafting.can_craft(state, recipe):
+		_set_status(Crafting.craft_block_reason(state, recipe), DigTokens.DANGER)
+		return
+	_craft_btn.grab_focus()
+	_pending_id = _selected_recipe_id
+	_refresh_preview()
+	_set_status(
+		"Craft %s? Press again to confirm, Esc to cancel." % str(recipe.get("name", _pending_id)),
+		DigTokens.WARNING
+	)
+
+
+func _cancel_confirm() -> void:
+	var id := _pending_id
+	_disarm()
+	_focus_craft(id)
+
+
+func _disarm() -> void:
+	if _pending_id == "":
+		return
+	_pending_id = ""
+	_set_status("", DigTokens.CYAN_PALE)
+	_refresh_preview()
+
+
+func _set_status(text: String, color: Color) -> void:
+	_status.text = text
+	_status.add_theme_color_override("font_color", color)
 
 
 func _try_craft(recipe_id: String) -> void:
@@ -561,7 +660,12 @@ func _refresh_grid() -> void:
 	var state := GameStateStore.get_state()
 	if state == null or _grid == null:
 		return
+	var focused := get_viewport().gui_get_focus_owner()
+	var keep_id := ""
+	if focused != null and focused.get_parent() == _grid:
+		keep_id = str(focused.get_meta("item_id", ""))
 	for c in _grid.get_children():
+		_grid.remove_child(c)
 		c.queue_free()
 	var now := Time.get_ticks_msec()
 	var shown := 0
@@ -584,6 +688,13 @@ func _refresh_grid() -> void:
 		empty.add_theme_color_override("font_color", DigTokens.TEXT_DIM)
 		empty.add_theme_font_size_override("font_size", DigTokens.FONT_CAPTION)
 		_grid.add_child(empty)
+	if keep_id != "":
+		var buttons := _buttons_in(_grid)
+		var target: Button = _close_btn if buttons.is_empty() else buttons[0]
+		for b: Button in buttons:
+			if str(b.get_meta("item_id")) == keep_id:
+				target = b
+		target.grab_focus()
 	## Expire finished highlights cheaply.
 	var expired: Array[String] = []
 	for k in _new_until.keys():
@@ -604,6 +715,12 @@ func _make_item_slot(item_id: String, count: int, is_new: bool) -> Control:
 	slot.pressed.connect(_on_item_slot.bind(item_id))
 	slot.mouse_entered.connect(_show_item_tip.bind(item_id, count))
 	slot.focus_entered.connect(_show_item_tip.bind(item_id, count))
+	slot.focus_entered.connect(func() -> void:
+		_selected_item_id = item_id
+		for b: Button in _buttons_in(_grid):
+			b.set_pressed_no_signal(b == slot)
+		_wire_focus_neighbors.call_deferred()
+	)
 
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -676,7 +793,8 @@ func _on_item_slot(item_id: String) -> void:
 	var state := GameStateStore.get_state()
 	var n := state.item_count(item_id) if state else 0
 	_show_item_tip(item_id, n)
-	_refresh_grid()
+	for b: Button in _buttons_in(_grid):
+		b.set_pressed_no_signal(str(b.get_meta("item_id")) == item_id)
 
 
 func _show_item_tip(item_id: String, count: int) -> void:
@@ -766,7 +884,7 @@ func _refresh_preview() -> void:
 	var can := state != null and Crafting.can_craft(state, recipe)
 	_craft_btn.disabled = not can
 	if can:
-		_craft_btn.text = "Craft"
+		_craft_btn.text = "Confirm craft" if _pending_id == _selected_recipe_id else "Craft"
 	elif reason == "Owned":
 		_craft_btn.text = "Owned"
 	elif reason == "Locked" or reason.begins_with("Need"):

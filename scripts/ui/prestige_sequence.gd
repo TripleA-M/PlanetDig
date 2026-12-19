@@ -110,6 +110,15 @@ func _build() -> void:
 	v.add_child(_continue_btn)
 
 
+## The popup is modal: no menu may open over it and take the keyboard focus.
+func _input(event: InputEvent) -> void:
+	if not visible or not _unlock_panel.visible:
+		return
+	if (event.is_action_pressed("inventory") or event.is_action_pressed("skill_tree")
+			or event.is_action_pressed("ui_cancel")):
+		get_viewport().set_input_as_handled()
+
+
 func _play_eject() -> void:
 	## PLACEHOLDER: ColorRect rupture via FXLibrary; no final particles/SFX.
 	var tw := FXLibrary.prestige_screen_flash(self, _flash)

@@ -4,6 +4,8 @@ class_name HealthCatalog
 ## HealthSystem applies these; GameState stores hp. Tune here, not in systems.
 
 const BASE_MAX_HP := 100.0
+## Side-grades can lower max hull; it never drops below this.
+const MIN_MAX_HP := 30.0
 const PLATING_HP := 25.0
 const PLATING_MAX_STACKS := 3
 
@@ -28,6 +30,11 @@ const CRASH_SITE_REGEN_PER_SEC := 10.0
 const CRASH_SITE_RADIUS := 8
 const CRASH_SITE_DEPTH := 4
 
+## Cave-ins: a loose block that comes down on the rig hits once (more if it fell further).
+const CAVE_IN_DAMAGE := 6.0
+const CAVE_IN_DAMAGE_PER_CELL := 2.0
+const CAVE_IN_DAMAGE_MAX := 18.0
+
 const RATION_HEAL := 35.0
 
 ## After a respawn / scene load / teleport: no damage for this long.
@@ -48,6 +55,10 @@ static func fall_damage(fall_speed: float) -> float:
 	return roundf((fall_speed - SAFE_FALL_SPEED) * FALL_DAMAGE_PER_SPEED)
 
 
+static func cave_in_damage(cells_fallen: int) -> float:
+	return minf(CAVE_IN_DAMAGE + CAVE_IN_DAMAGE_PER_CELL * float(maxi(cells_fallen, 0)), CAVE_IN_DAMAGE_MAX)
+
+
 static func source_label(source: String) -> String:
 	match source:
 		"fall":
@@ -58,7 +69,19 @@ static func source_label(source: String) -> String:
 			return "Freeze"
 		"toxic":
 			return "Toxic gas"
+		"cave_in":
+			return "Cave-in"
+		"gas":
+			return "Gas pocket"
+		"lava":
+			return "Lava"
+		"meteor":
+			return "Meteor strike"
+		"lightning":
+			return "Lightning"
 		_:
+			if CreatureCatalog.DEFS.has(source):
+				return str(CreatureCatalog.def(source)["name"])
 			return "Hull damage"
 
 

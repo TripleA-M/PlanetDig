@@ -1,6 +1,8 @@
+@tool
 extends LitSpotLight2D
 ## Helmet lamp: a soft cone that swings toward the dig target, or the way the robot faces.
 ## Faint in daylight, strong underground and at night. Pure presentation.
+## @tool only so Lit's base light previews in the editor; the aiming runs in the game alone.
 
 @export var player_path: NodePath = NodePath("..")
 @export var dig_system_path: NodePath = NodePath("../../DigSystem")
@@ -16,6 +18,9 @@ var _dig: DigSystem
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		set_process(false)
+		return
 	_player = get_node_or_null(player_path) as CharacterBody2D
 	_dig = get_node_or_null(dig_system_path) as DigSystem
 

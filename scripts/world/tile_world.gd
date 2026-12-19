@@ -277,6 +277,9 @@ func resume_world() -> Dictionary:
 	return last_gen_info
 
 
+## Milliseconds per step of the last regenerate() (tools/profile_worldgen.gd).
+var regen_timings: Dictionary = {}
+
 func regenerate(new_seed: int = -1) -> Dictionary:
 	var state := GameStateStore.get_state()
 	if state == null:
@@ -297,16 +300,26 @@ func regenerate(new_seed: int = -1) -> Dictionary:
 	if ground.tile_set == null:
 		ground.tile_set = load("res://resources/tiles/dig_tileset.tres")
 
+	var t0 := Time.get_ticks_usec()
 	ground.clear()
 	grid.chunks.clear_all_loaded()
 	state.clear_world_terrain_save()
+	var t1 := Time.get_ticks_usec()
 	last_gen_info = WorldGenerator.fill(grid, state)
+	var t2 := Time.get_ticks_usec()
 	export_changes_to_state()
+	var t3 := Time.get_ticks_usec()
 	_force_restream = true
 	_last_cam_cell = Vector2i(999999, 999999)
 	_place_surface_props(last_gen_info)
+	var t4 := Time.get_ticks_usec()
 	_stream_visible()
+	var t5 := Time.get_ticks_usec()
 	state.notify_world_regenerated(last_gen_info)
+	var t6 := Time.get_ticks_usec()
+	regen_timings = {"clear": (t1 - t0) / 1000.0, "generate": (t2 - t1) / 1000.0,
+		"export_changes": (t3 - t2) / 1000.0, "props": (t4 - t3) / 1000.0,
+		"stream": (t5 - t4) / 1000.0, "notify": (t6 - t5) / 1000.0, "total": (t6 - t0) / 1000.0}
 	print(
 		"World generated seed=%s size=%sx%s chunks=%sx%s solids~%s streamed=%s changes=%s"
 		% [

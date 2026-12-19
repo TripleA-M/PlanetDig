@@ -139,6 +139,16 @@ static func weather_roll(season_id: String, biome_id: String, roll: float) -> St
 	return CLEAR
 
 
+## Event storm weather for a biome: sand in arid lands, snow in cold ones, rain elsewhere.
+static func storm_kind(biome_id: String) -> String:
+	var b := biome_id.strip_edges().to_lower()
+	if is_arid_biome(b):
+		return SANDSTORM
+	if is_cold_biome(b):
+		return SNOW
+	return RAIN
+
+
 ## Rain on the surface always comes with the storm season, so it brings lightning.
 static func has_lightning(kind: String) -> bool:
 	return normalize_kind(kind) == RAIN

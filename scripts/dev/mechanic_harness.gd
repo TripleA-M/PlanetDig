@@ -41,7 +41,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _panel == null:
 		_build_debug_ui()
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.shift_pressed and _shift_cheat(event.keycode):
+		if (event.shift_pressed or Input.is_key_pressed(KEY_SHIFT)) and _shift_cheat(event.keycode):
+			get_viewport().set_input_as_handled()
+			return
+		if (event.ctrl_pressed or Input.is_key_pressed(KEY_CTRL)) and _ctrl_cheat(event.keycode):
 			get_viewport().set_input_as_handled()
 			return
 		match event.keycode:
@@ -144,10 +147,144 @@ func _shift_cheat(key: Key) -> bool:
 			state.rebirth_count += 1
 			state.inventory_changed.emit()
 			_flash("Cheat: rebirths = %d (no world change)" % state.rebirth_count)
+		KEY_F4:
+			HealthSystem.god_mode = not HealthSystem.god_mode
+			_flash("Cheat: god mode %s" % ("ON" if HealthSystem.god_mode else "OFF"))
+		KEY_F6:
+			var was_god := HealthSystem.god_mode
+			HealthSystem.god_mode = false
+			state.damage_player(25.0, "test")
+			HealthSystem.god_mode = was_god
+			_flash("Cheat: hull -25")
 		KEY_F12:
 			state.hp = state.max_hp()
 			state.active_threats = PackedStringArray()
 			_flash("Cheat: hull full, threats cleared")
+		_:
+			return false
+	return true
+
+
+var _ruin_cycle: int = 0
+var _landmark_cycle: int = 0
+
+
+## Ctrl+R/V/J/L: drop a ruin or vault beside the rig, make a mother lode, visit landmarks.
+func _discovery_cheat(key: Key, pc: Vector2i) -> void:
+	var g: WorldGrid = get_node("../World").call("get_grid")
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var st := GameStateStore.get_state()
+	match key:
+		KEY_R:
+			var kind: String = DiscoveryCatalog.RUIN_KINDS[_ruin_cycle % DiscoveryCatalog.RUIN_KINDS.size()]
+			_ruin_cycle += 1
+			var size := DiscoveryPlanner._ruin_size(kind, rng)
+			DiscoveryPlanner.build_ruin(g, rng, kind, pc.x + 2, pc.y - size.y + 1, size.x, size.y, 0.05)
+			if kind == DiscoveryCatalog.RUIN_EFFIGY:
+				st.discovery_sites.append(DiscoveryPlanner._site("ruin", kind, pc.x + 2, pc.y - size.y + 1, size.x, size.y, st.world_width_tiles))
+			_flash("Cheat: ruin %s" % kind)
+		KEY_V:
+			var x0 := pc.x + 2
+			var y0 := pc.y - DiscoveryCatalog.VAULT_H + 1
+			DiscoveryPlanner.build_vault(g, rng, x0, y0)
+			st.discovery_sites.append(DiscoveryPlanner._site("vault", "vault", x0, y0, DiscoveryCatalog.VAULT_W, DiscoveryCatalog.VAULT_H, st.world_width_tiles))
+			st.add_item(ItemCatalog.VAULT_KEY, 1)
+			_flash("Cheat: vault + 1 Vault Key")
+		KEY_J:
+			var c := pc + Vector2i(1, 0)
+			g.set_atlas(c.x, c.y, WorldTiles.MINERAL)
+			var ds := get_tree().get_first_node_in_group("discovery_system") as DiscoverySystem
+			if ds != null:
+				ds.forced_jackpots[st.wrap_cell(c)] = true
+			_flash("Cheat: mother lode right of the rig")
+		KEY_L:
+			var marks: Array = []
+			for s in st.discovery_sites:
+				if str(s.get("kind", "")) == "landmark":
+					marks.append(s)
+			if marks.is_empty():
+				_flash("Cheat: no landmarks in this world")
+				return
+			var m: Dictionary = marks[_landmark_cycle % marks.size()]
+			_landmark_cycle += 1
+			var x := int(m.get("x", 0))
+			var top := mini(int(m.get("y", 0)) - 8, st.local_surface_y_at(x) - 10)
+			_player.global_position = _dig.cell_world_center(Vector2i(x + 3, top))
+			_flash("Cheat: landmark %s" % DiscoveryCatalog.landmark_name(str(m.get("id", ""))))
+
+
+## Ctrl + key: hazard / event triggers for testing new features.
+func _ctrl_cheat(key: Key) -> bool:
+	var hz := get_tree().get_first_node_in_group("hazard_system") as HazardSystem
+	if hz == null or _dig == null or _player == null:
+		return false
+	var pc := _dig.cell_at_world(_player.global_position)
+	match key:
+		KEY_F2:
+			hz.spawn_gas(_player.global_position + Vector2(24, 0))
+			_flash("Cheat: gas cloud")
+		KEY_F3:
+			var c := pc + Vector2i(3, -2)
+			var g := _grid()
+			if g != null:
+				g.dig_out(c)
+				_ground.erase_cell(c)
+			hz.release_lava(c, 10)
+			_flash("Cheat: lava pocket")
+		KEY_F4:
+			hz.start_crumble(pc + Vector2i(0, 1))
+			_flash("Cheat: crumble ground")
+		KEY_B, KEY_M, KEY_N:
+			var cs := get_tree().get_first_node_in_group("creature_system") as CreatureSystem
+			if cs != null:
+				var kind: String = {KEY_B: CreatureCatalog.BORER, KEY_M: CreatureCatalog.MITE, KEY_N: CreatureCatalog.FLITTER}[key]
+				var at := _player.global_position + Vector2(40, -8 if kind == CreatureCatalog.FLITTER else 0)
+				cs.spawn(kind, at)
+				_flash("Cheat: spawn %s" % kind)
+		KEY_R, KEY_V, KEY_J, KEY_L:
+			_discovery_cheat(key, pc)
+		KEY_E, KEY_T, KEY_Y:
+			var es := get_tree().get_first_node_in_group("event_system") as EventSystem
+			var kind := {KEY_E: EventCatalog.METEOR, KEY_T: EventCatalog.STORM, KEY_Y: EventCatalog.TRADER}[key] as String
+			if es != null and es.trigger(kind):
+				_flash("Cheat: event %s" % kind)
+			else:
+				_flash("Cheat: %s already running" % kind)
+		KEY_U:
+			GameStateStore.get_state().skill_points += 10
+			_flash("Cheat: +10 SP")
+		KEY_I:
+			var st2 := GameStateStore.get_state()
+			var offer := st2.rebirth_offer()
+			if offer.is_empty():
+				_flash("Cheat: every Core perk taken")
+			else:
+				var pid := str(offer[0]["id"])
+				st2.apply_permanent(pid)
+				st2.rebirth_picks.append(pid)
+				st2.skill_changed.emit()
+				_flash("Cheat: Core perk %s" % str(offer[0]["name"]))
+		KEY_K:
+			var cs2 := get_tree().get_first_node_in_group("creature_system") as CreatureSystem
+			if cs2 != null:
+				cs2.clear_all()
+				cs2.spawning_enabled = not cs2.spawning_enabled
+				_flash("Cheat: creatures cleared, natural spawns %s" % ("ON" if cs2.spawning_enabled else "OFF"))
+		KEY_F5:
+			var fall = get_tree().get_first_node_in_group("falling_blocks")
+			var g2 := _grid()
+			if fall != null and g2 != null:
+				for dx in [-1, 0, 1]:
+					var top := pc + Vector2i(dx, -4)
+					g2.set_atlas_cell(top, WorldTiles.SAND)
+					_ground.set_cell(top, WorldTiles.paint_source_id(WorldTiles.SAND), WorldTiles.paint_coords(WorldTiles.SAND, g2.canonical_cell(top)))
+					for dy in range(-3, 0):
+						var open := pc + Vector2i(dx, dy)
+						g2.dig_out(open)
+						_ground.erase_cell(open)
+					fall.call("wake_around", top + Vector2i(0, 1))
+			_flash("Cheat: cave-in overhead")
 		_:
 			return false
 	return true
@@ -1337,7 +1474,7 @@ func check_falling_blocks() -> Dictionary:
 	fall.wake_around(o + Vector2i(0, 1))
 	fall.wake_around(o + Vector2i(5, 1))
 	fall.wake_around(pc)
-	for _i in 6:
+	for _i in FallingBlockSystem.WARN_STEPS + 6:
 		fall.step_all()
 	fall.slide_chance = 0.3
 	var fell: bool = g.get_effective_cell(o + Vector2i(0, 2)) == S and g.get_effective_cell(o) == E
@@ -1432,7 +1569,13 @@ func _build_debug_ui() -> void:
 	help.text = (
 		"F2 +ore · F3 dig lv+ · F5 rig kit (gear) · F6 run checks\n"
 		+ "F7 crash site · F8 stone · F4 crystal · F12 core heat · F9 new world · F10 break core · F11 caves\n"
-		+ "Shift+: F2 all resources · F3 +5 SP · F5 bench tier · F7 next unlock · F9 rebirth+1 · F12 heal"
+		+ "Shift+: F2 all resources · F3 +5 SP · F5 bench tier · F7 next unlock · F9 rebirth+1 · F12 heal\n"
+		+ "Shift+: F4 god mode · F6 hull -25\n"
+		+ "Ctrl+: F2 gas · F3 lava · F4 crumble floor · F5 cave-in\n"
+		+ "Ctrl+: B borer · M mite · N flitter · K clear creatures / toggle spawns\n"
+		+ "Ctrl+: R ruin · V vault (+key) · J mother lode · L next landmark\n"
+		+ "Ctrl+: U +10 SP · I take a Core perk\n"
+		+ "Ctrl+: E meteor · T storm · Y trader drone"
 	)
 	vbox.add_child(help)
 	_log_label = Label.new()

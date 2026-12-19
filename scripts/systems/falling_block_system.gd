@@ -3,14 +3,19 @@ class_name FallingBlockSystem
 ## Loose ground (WorldTiles.is_loose: sand, snow, ash) always falls straight down when the
 ## cell below opens up. Sliding diagonally off a ledge only happens by chance
 ## (slide_chance, rolled each time the block is disturbed), so some cave-ins pile into climbable slopes. Moves persist as world changes like digs. A block never moves into
-## the player: it waits overhead until the player steps away (no crushing).
+## the player: it hits the rig once (HealthCatalog.cave_in_damage, more the further it fell),
+## then waits overhead until the player steps away.
 
 signal block_landed(cell: Vector2i, atlas_x: int)
+## A resting block is about to drop (dust trickle + creak), WARN_STEPS steps before it moves.
+signal block_warning(cell: Vector2i)
 
 const STEP_SEC := 0.05
 const MAX_ACTIVE := 96
 ## Chance a resting loose block next to an open drop slides off it.
 const SLIDE_CHANCE := 0.3
+## Cave-in warning: a block that starts falling from rest waits this many steps (0.5 s) first.
+const WARN_STEPS := 10
 const WAKE_OFFSETS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1)]
 
 @export var dig_system_path: NodePath = NodePath("../DigSystem")
@@ -22,6 +27,11 @@ var _world: Node
 var _active: Dictionary = {}
 var _t: float = 0.0
 var slide_chance: float = SLIDE_CHANCE
+## Cell → cells fallen so far (for cave-in damage); cell → true once it has hit the rig.
+var _fallen: Dictionary = {}
+var _struck: Dictionary = {}
+## Cell → warning steps left before a resting block drops.
+var _warn: Dictionary = {}
 
 
 func _ready() -> void:
@@ -33,7 +43,11 @@ func _ready() -> void:
 		_dig.dug.connect(func(c: Vector2i, _o: int, _a: int) -> void: wake_around(c))
 	var st := GameStateStore.get_state()
 	if st != null:
-		st.world_regenerated.connect(func(_i: Dictionary) -> void: _active.clear())
+		st.world_regenerated.connect(func(_i: Dictionary) -> void:
+			_active.clear()
+			_fallen.clear()
+			_struck.clear()
+			_warn.clear())
 
 
 ## A cell just opened: loose blocks above it (or diagonally above) may fall in.
@@ -85,11 +99,29 @@ func _step(c: Vector2i, moved: bool) -> void:
 	if to == c:
 		if moved:
 			_land(c, atlas)
+		_fallen.erase(c)
+		_struck.erase(c)
+		_warn.erase(c)
 		return
+	if not moved:
+		if not _warn.has(c):
+			_warn[c] = WARN_STEPS
+			block_warning.emit(c)
+		if int(_warn[c]) > 0:
+			_warn[c] = int(_warn[c]) - 1
+			_active[c] = false
+			return
+	_warn.erase(c)
 	if _blocks_player(to):
 		_active[c] = moved
+		if not _struck.has(c):
+			_struck[c] = true
+			_strike_player(int(_fallen.get(c, 0)))
 		return
 	_move(c, to, atlas)
+	_fallen[to] = int(_fallen.get(c, 0)) + 1
+	_fallen.erase(c)
+	_struck.erase(c)
 	_active[to] = true
 	wake_around(c)
 
@@ -143,6 +175,13 @@ func _grid() -> WorldGrid:
 	if _world != null and _world.has_method("get_grid"):
 		return _world.call("get_grid") as WorldGrid
 	return null
+
+
+func _strike_player(cells_fallen: int) -> void:
+	var hs := get_tree().get_first_node_in_group("health_system")
+	if hs != null and hs.has_method("hurt"):
+		if bool(hs.call("hurt", HealthCatalog.cave_in_damage(cells_fallen), "cave_in")):
+			FXLibrary.camera_nudge(self, 1.2)
 
 
 func _blocks_player(cell: Vector2i) -> bool:

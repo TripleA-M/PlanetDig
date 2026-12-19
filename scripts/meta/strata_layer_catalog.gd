@@ -366,8 +366,13 @@ static func layer_at_depth(
 ) -> String:
 	if d <= 0:
 		return ""
-	## Memoised: world generation asks this for hundreds of thousands of cells, and
-	## rebuilding the stack each time froze every new planet for many seconds.
+	return layer_in_stack(d, stack_and_ends(layers, height, surface_y))
+
+
+## [sanitised stack, end depths] for one column surface. Memoised: world generation asks
+## for hundreds of thousands of cells, and rebuilding the stack each time froze every new
+## planet for many seconds. Chunk generation fetches it once per column.
+static func stack_and_ends(layers: PackedStringArray, height: int, surface_y: int) -> Array:
 	var key: Array = [layers.duplicate(), height, surface_y]
 	var hit: Array = _depth_memo.get(key, [])
 	if hit.is_empty():
@@ -376,6 +381,11 @@ static func layer_at_depth(
 		if _depth_memo.size() >= 256:
 			_depth_memo.clear()
 		_depth_memo[key] = hit
+	return hit
+
+
+## Layer id at depth d (> 0) in a stack_and_ends() result.
+static func layer_in_stack(d: int, hit: Array) -> String:
 	var stack: PackedStringArray = hit[0]
 	var ends: PackedInt32Array = hit[1]
 	for i in stack.size():

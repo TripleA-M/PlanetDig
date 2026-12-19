@@ -9,6 +9,10 @@ const DIR := "res://audio/sfx/"
 ## id → base volume (dB). Every id has audio/sfx/<id>.wav.
 const SOUNDS := {
 	## digging: frequent, so kept under the breaks
+	"dig_hit": -12.0, "spark": -16.0, "combo": -9.0,
+	"hiss": -9.0, "creak": -8.0, "sizzle": -9.0, "creature_hit": -8.0, "creature_die": -7.0,
+	"relic": -6.0, "jackpot": -5.0, "vault": -4.0,
+	"meteor_warn": -8.0, "meteor_impact": -3.0, "trader": -7.0,
 	"dig_soft": -10.0, "dig_stone": -10.0, "dig_crystal": -13.0, "dig_metal": -12.0, "dig_blocked": -9.0,
 	"break_soft": -6.0, "break_stone": -6.0, "break_crystal": -8.0,
 	"pickup": -13.0, "pickup_rare": -9.0,
@@ -26,6 +30,7 @@ const SOUNDS := {
 
 ## id → number of files (<id>.wav, <id>_2.wav, …). Matches VARIANTS in tools/gen_sfx.py.
 const VARIANTS := {
+	"dig_hit": 3, "spark": 2,
 	"dig_soft": 3, "dig_stone": 3, "dig_crystal": 3, "dig_metal": 3,
 	"break_soft": 3, "break_stone": 3, "break_crystal": 3,
 	"step": 4, "land": 2, "pickup": 3, "hurt": 2, "blast": 2, "thunder": 3, "drone_zap": 2,
@@ -42,9 +47,9 @@ static func material_of(atlas_x: int) -> String:
 			return "metal"
 		W.DIRT, W.GRASS, W.SAND, W.SNOW, W.ASH, W.MUD, W.VOID_SOIL, W.TOXIC_ROCK, W.MINERAL, W.ARTIFACT:
 			return "soft"
-		W.CRYSTAL, W.DIAMOND, W.ICE, W.PRISM_CRUST, W.VOID:
+		W.CRYSTAL, W.DIAMOND, W.ICE, W.PRISM_CRUST, W.VOID, W.FROST_VEIN, W.FUSED_GLASS:
 			return "crystal"
-		W.SCRAP_SEAM, W.IRON_ROCK:
+		W.SCRAP_SEAM, W.IRON_ROCK, W.RELIC_CACHE, W.VAULT_SEAL, W.METEORITE, W.SCRAP_VEIN:
 			return "metal"
 		_:
 			return "stone"

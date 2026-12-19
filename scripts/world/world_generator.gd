@@ -2,6 +2,16 @@ extends RefCounted
 class_name WorldGenerator
 ## Bootstraps ChunkWorld from master seed; stamps hub features as sparse changes.
 
+## Milliseconds per phase of the last generate() (tools/profile_worldgen.gd reads it).
+static var timings: Dictionary = {}
+static var _t0: int = 0
+
+
+static func mark_phase(phase: String) -> void:
+	var now := Time.get_ticks_usec()
+	timings[phase] = float(timings.get(phase, 0.0)) + float(now - _t0) / 1000.0
+	_t0 = now
+
 
 static func fill(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 	var gen: WorldGenerator = (load("res://scripts/world/world_generator.gd") as GDScript).new()
@@ -9,6 +19,8 @@ static func fill(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 
 
 func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
+	timings = {}
+	_t0 = Time.get_ticks_usec()
 	var w: int = state.world_width_tiles
 	var h: int = state.world_height_tiles
 	var surface_base: int = state.surface_y_tiles
@@ -54,6 +66,7 @@ func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 		spawn_x = SurfaceBiomeMap.pick_crash_x(
 			map_seed, w, state.crash_biome_id, pool, state.world_level
 		)
+	mark_phase("setup")
 	var spawn_sy: int = ChunkGenerator.surface_at(map_seed, spawn_x, surface_base, h)
 	if cache_hit and not strata.is_empty():
 		spawn_sy = int(strata.get("spawn_y", spawn_sy))
@@ -78,6 +91,7 @@ func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 		grid.set_atlas(posmod(spawn_x + dx, w), crater.floor_y, WorldTiles.MAGMA_ROCK)
 		grid.set_atlas(posmod(spawn_x + dx, w), crater.floor_y + 1, WorldTiles.MAGMA_ROCK)
 
+	mark_phase("crater")
 	var cave_plan: CavePlan = null
 	if cache_hit:
 		var caves_data := WorldCache.load_caves()
@@ -94,6 +108,7 @@ func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 		## Structured cave systems (graph → carve → smooth → validate → decorate).
 		cave_plan = CaveGenerator.run(grid, state, spawn_x, int(crater.floor_y))
 
+	mark_phase("caves")
 	## Re-assert magma pad after cave apply (never ship diggable crater floor).
 	## Cave entrance: dig beside the undiggable pad (no forced shaft hole).
 	for dx in range(-1, 2):
@@ -127,12 +142,22 @@ func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 			grid.set_atlas(lx, ly - 2, WorldTiles.CRYSTAL)
 
 	## Magma Mantle accents + lava pockets (away from crash hub).
+	mark_phase("guarantees")
 	if not cache_hit:
 		_place_magma_mantle(grid, map_seed, w, h, surface_base, spawn_x, state)
 		_place_void_stratum(grid, map_seed, w, h, surface_base, spawn_x, state)
+	mark_phase("strata")
+
+	## Ruins, vaults, fossils, landmarks (stamped as changes, so saves keep them).
+	state.discovery_sites = DiscoveryPlanner.stamp(grid, state, spawn_x, spawn_sy)
+	mark_phase("discoveries")
+	## Starter ore veins at the surface (never regrow).
+	VeinPlanner.stamp(grid, state, spawn_x)
+	mark_phase("veins")
 
 	## Persist generation cache after a full cave run (or refresh strata if hit).
 	_write_world_cache(state, map_seed, w, h, surface_base, spawn_x, spawn_sy, crater, cave_plan, not cache_hit)
+	mark_phase("cache_write")
 
 	## Prefetch spawn neighborhood so harness / first frame have solids.
 	var spawn_ch := grid.chunks.cell_to_chunk(Vector2i(spawn_x, spawn_sy))
@@ -141,6 +166,11 @@ func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 			var ch := Vector2i(posmod(spawn_ch.x + dx, grid.chunks.chunks_x()), spawn_ch.y + dy)
 			if ch.y >= 0 and ch.y < grid.chunks.chunks_y():
 				grid.chunks.prefetch_chunk(ch)
+	mark_phase("prefetch")
+	## Log estimate from the chunks already loaded (sampling the whole world generated
+	## ~50 far chunks and was the slowest single step of a build).
+	var solids := grid.count_solid(true)
+	mark_phase("count_solid")
 
 	return {
 		"seed": map_seed,
@@ -150,7 +180,7 @@ func generate(grid: WorldGrid, state: GameStateStore) -> Dictionary:
 		"spawn_y": spawn_sy,
 		"crater_floor_y": crater.floor_y,
 		"crater_radius": crater.radius,
-		"used_cells": grid.count_solid(),
+		"used_cells": solids,
 		"chunk_size": cs,
 		"chunks_x": grid.chunks.chunks_x(),
 		"chunks_y": grid.chunks.chunks_y(),

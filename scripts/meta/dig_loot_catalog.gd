@@ -16,6 +16,9 @@ const TILE_ITEMS := {
 	WorldTiles.MAGMA_SEAM: ItemCatalog.EMBER_CRYSTAL,
 	WorldTiles.VOID: ItemCatalog.VOID_FRAGMENT,
 	WorldTiles.SCAFFOLD: ItemCatalog.SCAFFOLD,
+	WorldTiles.FOSSIL: ItemCatalog.FOSSIL,
+	WorldTiles.METEORITE: ItemCatalog.STAR_IRON,
+	WorldTiles.FUSED_GLASS: ItemCatalog.FULGURITE,
 }
 
 ## Items granted outside digging (Core Heart break rewards).
@@ -32,6 +35,8 @@ static func source_items() -> Array[String]:
 	for id in TILE_ITEMS.values():
 		out.append(str(id))
 	out.append_array(EVENT_ITEMS)
+	for id in SurfaceVeinCatalog.loot_items():
+		out.append(id)
 	for biome in SurfaceBiomeCatalog.ALL:
 		var uniq := SurfaceBiomeCatalog.unique_resource(biome)
 		if uniq != "":
@@ -39,6 +44,7 @@ static func source_items() -> Array[String]:
 		for e in BiomeResourceCatalog.secondary_entries(biome):
 			out.append(str(e.get("id", "")))
 	out.append_array(MaterialDropCatalog.item_ids())
+	out.append_array(DiscoveryCatalog.loot_items())
 	return out
 
 

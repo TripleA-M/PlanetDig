@@ -53,6 +53,20 @@ static func generate(
 		surfaces[lx] = _surface_at(map_seed, cx, surface_y, height, surf_n, circumference, pool, wl)
 		topsoils[lx] = topsoil_end(surfaces[lx])
 
+	## Per chunk: unlock flags and the strata stack of each column (these were looked up
+	## several times per cell before).
+	var flags := _ore_flags(state)
+	var raw_layers: PackedStringArray = (
+		state.strata_layers
+		if state != null and state.strata_layers.size() >= 2
+		else StrataLayerCatalog.default_layers()
+	)
+	var hh: int = WorldTiles.active_world_height()
+	var stacks: Array = []
+	for lx in S:
+		stacks.append(StrataLayerCatalog.stack_and_ends(raw_layers, hh, surfaces[lx]))
+	var ground_memo := {}
+
 	for ly in S:
 		for lx in S:
 			var x: int = posmod(ox + lx, circumference)
@@ -61,11 +75,52 @@ static func generate(
 				out[ly * S + lx] = WorldTiles.AIR
 				continue
 			var surface: int = surfaces[lx]
+			var d: int = y - surface
+			var layer_id: String = "" if d <= 0 else StrataLayerCatalog.layer_in_stack(d, stacks[lx])
 			var biome: String = SurfaceBiomeMap.ground_biome_at(map_seed, x, y, circumference, pool, wl)
-			var atlas: int = _base_tile(x, y, surface, height, biome, topsoils[lx])
-			atlas = _apply_ores(map_seed, x, y, surface, height, atlas, dirt_ore_n, stone_ore_n)
+			var ground: Dictionary = ground_memo.get(biome, {})
+			if not ground_memo.has(biome):
+				ground = SurfaceBiomeCatalog.ground_layers(biome)
+				ground_memo[biome] = ground
+			var atlas: int = _base_tile_fast(y, surface, height, ground, topsoils[lx], layer_id)
+			atlas = _apply_ores_fast(map_seed, x, y, surface, height, atlas, dirt_ore_n, stone_ore_n, layer_id, flags)
 			out[ly * S + lx] = atlas
 	return out
+
+
+## Unlock flags the ore pass needs, read once per chunk.
+static func _ore_flags(state: GameStateStore) -> Dictionary:
+	var has := func(id: String) -> bool: return state != null and state.has_unlock(id)
+	return {
+		"rich_mineral": has.call(WorldUnlockCatalog.MINERAL),
+		"rich_artifact": has.call(WorldUnlockCatalog.ARTIFACT),
+		"allow_crystal": has.call(WorldUnlockCatalog.CRYSTAL_STRATA)
+			or (state != null and state.strata_layers.has(StrataLayerCatalog.CRYSTAL)),
+		"allow_void": has.call(WorldUnlockCatalog.VOID_STRATUM),
+	}
+
+
+## Same result as _base_tile with the column's layer already looked up.
+static func _base_tile_fast(
+	y: int, surface: int, height: int, ground: Dictionary, topsoil: int, layer_id: String
+) -> int:
+	if y < surface:
+		return WorldTiles.AIR
+	if y == height - 1:
+		var layers := WorldTiles.active_strata_layers()
+		var deep_id: String = layers[layers.size() - 1] if layers.size() > 0 else StrataLayerCatalog.STONE
+		return StrataLayerCatalog.primary_tile(deep_id)
+	var d: int = y - surface
+	if not ground.is_empty():
+		var end_d: int = topsoil
+		if d <= end_d:
+			var top_end: int = int(floor(float(end_d) * float(ground["top_frac"])))
+			return int(ground["top"]) if d <= top_end else int(ground["sub"])
+	if d == 0:
+		return WorldTiles.GRASS
+	if layer_id == "":
+		return WorldTiles.DIRT
+	return StrataLayerCatalog.primary_tile(layer_id)
 
 
 static func surface_at(map_seed: int, x: int, surface_y: int, height: int) -> int:
@@ -137,6 +192,24 @@ static func _has_strata(id: String) -> bool:
 	return state != null and state.strata_layers.has(id)
 
 
+## Same result as _apply_ores with the layer and unlock flags already looked up.
+static func _apply_ores_fast(
+	map_seed: int, x: int, y: int, surface: int, height: int, atlas: int,
+	dirt_ore_n: FastNoiseLite, stone_ore_n: FastNoiseLite, layer_id: String, flags: Dictionary
+) -> int:
+	if atlas == WorldTiles.AIR or atlas == WorldTiles.LAKE or atlas == WorldTiles.MAGMA_ROCK:
+		return atlas
+	var rich_mineral: bool = flags["rich_mineral"]
+	var rich_artifact: bool = flags["rich_artifact"]
+	var allow_crystal: bool = flags["allow_crystal"]
+	var depth: int = y - surface
+	var band: int = int(WorldTiles.DepthBand.SURFACE)
+	if depth > 0:
+		band = int(StrataLayerCatalog.depth_band(layer_id)) if layer_id != "" else int(WorldTiles.DepthBand.DIRT)
+	return _ores_core(map_seed, x, y, height, atlas, dirt_ore_n, stone_ore_n, depth, layer_id, band,
+		rich_mineral, rich_artifact, allow_crystal, flags["allow_void"])
+
+
 static func _apply_ores(
 	map_seed: int,
 	x: int,
@@ -155,7 +228,15 @@ static func _apply_ores(
 	var depth: int = y - surface
 	var layer_id: String = WorldTiles.layer_id_for_cell_y(y, surface)
 	var band: int = int(WorldTiles.depth_band_for_cell_y(y, surface))
+	return _ores_core(map_seed, x, y, height, atlas, dirt_ore_n, stone_ore_n, depth, layer_id, band,
+		rich_mineral, rich_artifact, allow_crystal, _has(WorldUnlockCatalog.VOID_STRATUM))
 
+
+static func _ores_core(
+	map_seed: int, x: int, y: int, height: int, atlas: int, dirt_ore_n: FastNoiseLite,
+	stone_ore_n: FastNoiseLite, depth: int, layer_id: String, band: int, rich_mineral: bool,
+	rich_artifact: bool, allow_crystal: bool, allow_void: bool
+) -> int:
 	## Dirt / topsoil (H0): always scarce MINERAL + rarer ARTIFACT.
 	## Prestige mineral/artifact unlocks only densify (bible: topsoil Always).
 	if (
@@ -201,7 +282,6 @@ static func _apply_ores(
 
 	## Prestige pool bands: sparse crystal / void accents without reshuffling stack order.
 	if layer_id == StrataLayerCatalog.CRYSTAL or layer_id == StrataLayerCatalog.DIAMOND or atlas == WorldTiles.CRYSTAL or atlas == WorldTiles.DIAMOND:
-		var allow_void := _has(WorldUnlockCatalog.VOID_STRATUM)
 		if allow_void and y >= int(float(height) * 0.90):
 			if _in_cluster(map_seed, x, y, 12, 0.22, 8053):
 				if _cell_roll(map_seed, x, y, 9006) < 0.55:
@@ -235,7 +315,7 @@ static func _cluster_seed(map_seed: int, gx: int, gy: int, step: int, salt: int)
 	if hit != null:
 		return hit
 	var h: int = _hash3(map_seed, gx, gy, salt)
-	var rng := RandomNumberGenerator.new()
+	var rng := _rng
 	rng.seed = h if h != 0 else 1
 	var roll: float = rng.randf()
 	var cx: float = float(gx * step) + rng.randf() * float(step)
@@ -265,11 +345,14 @@ static func _in_cluster(map_seed: int, x: int, y: int, step: int, chance: float,
 	return false
 
 
+## One shared generator: seeding resets its state, so results match a fresh one per call.
+static var _rng := RandomNumberGenerator.new()
+
+
 static func _cell_roll(map_seed: int, x: int, y: int, salt: int) -> float:
-	var rng := RandomNumberGenerator.new()
 	var h: int = _hash3(map_seed, x, y, salt)
-	rng.seed = h if h != 0 else 1
-	return rng.randf()
+	_rng.seed = h if h != 0 else 1
+	return _rng.randf()
 
 
 static func _hash3(a: int, b: int, c: int, d: int) -> int:

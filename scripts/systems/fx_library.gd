@@ -421,6 +421,8 @@ static var _fx_intensity: float = 1.0
 static var _fx_intensity_loaded: bool = false
 static var _weather_enabled: bool = true
 static var _weather_loaded: bool = false
+## Settings display/screen_shake: 0 = off, 1 = default, 1.5 = strong. Scales camera_nudge only.
+static var _screen_shake: float = 1.0
 
 
 static func get_fx_intensity() -> float:
@@ -432,6 +434,16 @@ static func get_fx_intensity() -> float:
 static func set_fx_intensity(v: float) -> void:
 	_fx_intensity = clampf(v, 0.0, 1.5)
 	_fx_intensity_loaded = true
+
+
+static func get_screen_shake() -> float:
+	if not _fx_intensity_loaded:
+		load_fx_intensity()
+	return _screen_shake
+
+
+static func set_screen_shake(v: float) -> void:
+	_screen_shake = clampf(v, 0.0, 1.5)
 
 
 static func is_weather_enabled() -> bool: ## Settings display/weather_enabled
@@ -450,6 +462,7 @@ static func load_fx_intensity() -> void:
 	if cfg.load(SETTINGS_PATH) == OK:
 		_fx_intensity = clampf(float(cfg.get_value("display", "fx_intensity", 1.0)), 0.0, 1.5)
 		_weather_enabled = bool(cfg.get_value("display", "weather_enabled", true))
+		_screen_shake = clampf(float(cfg.get_value("display", "screen_shake", 1.0)), 0.0, 1.5)
 	else:
 		_fx_intensity = 1.0
 		_weather_enabled = true
@@ -462,6 +475,7 @@ static func save_fx_intensity() -> void:
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("display", "fx_intensity", get_fx_intensity())
 	cfg.set_value("display", "weather_enabled", is_weather_enabled())
+	cfg.set_value("display", "screen_shake", get_screen_shake())
 	cfg.save(SETTINGS_PATH)
 
 
@@ -685,7 +699,7 @@ static func rebirth_impact_feedback(host: Node, flash: ColorRect = null) -> void
 
 static func camera_nudge(host: Node, strength: float = 1.0) -> void:
 	## Scale Phantom DigNoise amplitude + duration by strength * FX intensity (Phase 8).
-	var scaled := strength * get_fx_intensity()
+	var scaled := strength * get_fx_intensity() * get_screen_shake()
 	if scaled <= 0.05:
 		return
 	var tree: SceneTree = null

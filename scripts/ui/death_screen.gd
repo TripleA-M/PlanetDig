@@ -88,7 +88,8 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	if _active:
-		_dim.color.a = minf(0.72, _t * 1.6)
+		## Dim waits a beat so the robot's pixel breakdown reads first.
+		_dim.color.a = minf(0.72, maxf(0.0, _t - 0.5) * 1.6)
 		var s := 1.0 + 0.25 * maxf(0.0, 1.0 - _t * 3.0)
 		_title.pivot_offset = _title.size * 0.5
 		_title.scale = Vector2(s, s)

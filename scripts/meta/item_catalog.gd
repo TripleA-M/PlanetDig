@@ -73,6 +73,10 @@ const CINDER := "cinder"
 ## 0.7.16 consumables from those materials.
 const BIO_GEL := "bio_gel"
 const OVERCHARGE_CELL := "overcharge_cell"
+## 0.7.59 discoveries (DiscoveryCatalog).
+const FOSSIL := "fossil"
+const VAULT_KEY := "vault_key"
+const STAR_IRON := "star_iron"
 
 ## Inventory UI categories (Phase 5). Dig tools are dig_level, not bag items.
 const CAT_TOOLS := "tools"
@@ -155,6 +159,9 @@ const ALL: Array[String] = [
 	CINDER,
 	BIO_GEL,
 	OVERCHARGE_CELL,
+	FOSSIL,
+	VAULT_KEY,
+	STAR_IRON,
 ]
 
 ## id -> [display name, bag category, rig readout].
@@ -219,11 +226,15 @@ const DEFS := {
 	CINDER: ["Cinder", CAT_RESOURCES, "Ash-fall ember. Still warm."],
 	BIO_GEL: ["Bio Gel", CAT_CONSUMABLES, "Hull +30. Regen up, 30 s."],
 	OVERCHARGE_CELL: ["Overcharge Cell", CAT_CONSUMABLES, "Dig +40%, move +20%, 30 s."],
+	FOSSIL: ["Fossil", CAT_RESOURCES, "Something lived here. Long ago."],
+	VAULT_KEY: ["Vault Key", CAT_QUEST, "Rune key. Dig at a vault seal to open it."],
+	STAR_IRON: ["Star Iron", CAT_RESOURCES, "Fell from the sky. Dense. Still warm."],
 }
 
 ## Items whose use lives in a system (hotbar, keys, threat counters, core) rather than a
 ## data catalog. ConsumableCatalog and RigModCatalog items count as used too.
 const SYSTEM_USE: Array[String] = [
+	VAULT_KEY,
 	RATION,
 	FLARE,
 	RESONANCE_CHARGE,

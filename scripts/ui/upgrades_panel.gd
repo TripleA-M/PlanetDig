@@ -144,6 +144,7 @@ func _build_ui() -> void:
 	scroll.custom_minimum_size = Vector2(0, 340)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	v.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -195,21 +196,48 @@ func _refresh() -> void:
 func _fill_run(state: GameStateStore) -> void:
 	_counter.text = "SP %d" % state.skill_points
 	_info.text = "Ore to next SP: %d/25. Resets on rebirth." % state.skill_ore_progress
-	for e in RunSkillCatalog.ENTRIES:
+	## Tracks: one row each, showing the next tier to buy.
+	_list.add_child(DigMenuChrome.category_header("Tracks"))
+	var shown := {}
+	for e in RunSkillCatalog.entries():
+		if str(e.get("kind", "")) != RunSkillCatalog.KIND_TRACK:
+			continue
+		var track := str(e.get("track", e["id"]))
+		if shown.has(track):
+			continue
 		var id := str(e["id"])
-		var status := "1 SP"
-		var can := true
-		if RunSkillCatalog.is_owned(state, id):
-			status = "owned"
-			can = false
-		elif not RunSkillCatalog.is_unlocked(state, id):
-			status = "needs %s" % str(RunSkillCatalog.entry(str(e["requires"])).get("name", ""))
-			can = false
-		elif state.skill_points <= 0:
-			can = false
-		var b := _row("%s · %s" % [str(e["name"]), str(e["desc"])], status, can)
-		b.pressed.connect(_on_take_skill.bind(id))
-		_list.add_child(b)
+		if RunSkillCatalog.is_owned(state, id) and int(e.get("tier", 1)) < int(e.get("tiers", 1)):
+			continue ## a higher tier comes next
+		shown[track] = true
+		_add_skill_row(state, e)
+	_list.add_child(DigMenuChrome.category_header("Side-grades · one of each pair"))
+	for e in RunSkillCatalog.entries():
+		if str(e.get("kind", "")) == RunSkillCatalog.KIND_SIDE:
+			_add_skill_row(state, e)
+	_list.add_child(DigMenuChrome.category_header("Wildcards · this run only"))
+	for id in RunSkillCatalog.wildcard_offer(state):
+		_add_skill_row(state, RunSkillCatalog.entry(id))
+
+
+func _add_skill_row(state: GameStateStore, e: Dictionary) -> void:
+	var id := str(e["id"])
+	var price := RunSkillCatalog.cost(id)
+	var status := "%d SP" % price
+	var can := true
+	if RunSkillCatalog.is_owned(state, id):
+		status = "owned" if int(e.get("tier", 1)) < int(e.get("tiers", 1)) or str(e.get("kind", "")) != RunSkillCatalog.KIND_TRACK else "maxed"
+		can = false
+	elif RunSkillCatalog.blocked_by(state, id) != "":
+		status = "locked by %s" % str(RunSkillCatalog.entry(RunSkillCatalog.blocked_by(state, id)).get("name", ""))
+		can = false
+	elif not RunSkillCatalog.is_unlocked(state, id):
+		status = "needs %s" % str(RunSkillCatalog.entry(str(e["requires"])).get("name", ""))
+		can = false
+	elif state.skill_points < price:
+		can = false
+	var b := _row("%s · %s" % [str(e["name"]), str(e["desc"])], status, can)
+	b.pressed.connect(_on_take_skill.bind(id))
+	_list.add_child(b)
 
 
 func _fill_perm(state: GameStateStore) -> void:

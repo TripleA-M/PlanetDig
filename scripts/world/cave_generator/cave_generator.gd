@@ -47,17 +47,21 @@ static func run(
 		CaveGraphBuilder.build(
 			plan, settings, rng, map_seed, surface_base, spawn_x, crater_floor_y
 		)
+		WorldGenerator.mark_phase("cave.graph")
 		## Stage 2 — carve (temporarily bump width via local copy of settings values)
 		var saved_max: int = settings.tunnel_width_max
 		settings.tunnel_width_max = tun_max
 		CaveCarver.carve(plan, settings, rng)
 		settings.tunnel_width_max = saved_max
+		WorldGenerator.mark_phase("cave.carve")
 		## Stage 3 — smooth
 		CaveSmoother.smooth(plan, settings, map_seed)
 		plan.strip_outside_cave_bands()
+		WorldGenerator.mark_phase("cave.smooth")
 		## Stage 4 — validate / repair
 		ok = CaveValidator.validate_and_repair(plan, settings, rng)
 		plan.strip_outside_cave_bands()
+		WorldGenerator.mark_phase("cave.validate")
 
 	if not ok:
 		CaveValidator.apply_fallback_starter(plan, settings, spawn_x, crater_floor_y)
@@ -66,9 +70,11 @@ static func run(
 	var rng2 := RandomNumberGenerator.new()
 	rng2.seed = map_seed ^ settings.seed_salt ^ 0xDEC0
 	CaveDecorator.decorate(plan, settings, rng2, map_seed, surface_base)
+	WorldGenerator.mark_phase("cave.decorate")
 
 	## Apply to world sparse changes.
 	var applied := CaveDecorator.apply_to_grid(plan, grid)
+	WorldGenerator.mark_phase("cave.apply")
 	plan.carved_count = int(applied.get("carved", plan.count_open()))
 	plan.valid = true
 	last_plan = plan

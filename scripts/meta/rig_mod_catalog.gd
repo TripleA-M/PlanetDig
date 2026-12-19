@@ -41,10 +41,12 @@ static func is_mod_item(id: String) -> bool:
 	return PASSIVE.has(id)
 
 
+## Total of one stat: rig upgrade items, active buffs, run upgrades (RunSkillCatalog) and
+## Core perks (CorePerkCatalog).
 static func stat(state: GameStateStore, key: String) -> float:
 	if state == null:
 		return 0.0
-	var total := 0.0
+	var total := RunSkillCatalog.stat(state, key) + CorePerkCatalog.stat(state, key)
 	for id in PASSIVE.keys():
 		var n := state.item_count(str(id))
 		if n > 0:
@@ -57,4 +59,4 @@ static func stat(state: GameStateStore, key: String) -> float:
 
 ## Fraction of a threat's damage that still gets through (0 = immune).
 static func threat_damage_factor(state: GameStateStore, threat_kind: String) -> float:
-	return clampf(1.0 - stat(state, resist_key(threat_kind)), 0.0, 1.0)
+	return clampf(1.0 - stat(state, resist_key(threat_kind)), 0.0, 2.0)

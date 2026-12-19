@@ -1,0 +1,87 @@
+extends Object
+class_name SurfaceVeinCatalog
+## Starter ore veins at and just under the surface (VeinPlanner stamps them at world creation).
+## Hands can mine them, each cell pays ore plus its biome's material, and they never come back:
+## enough for the first gear without changing later progression. Rare "rich" veins run longer
+## and hold an artifact. Fused glass is the storm event's rare spawn (EventSystem).
+
+const VEINS_PER_100_COLUMNS := 7
+const SIZE := Vector2i(4, 7) ## cells per vein
+const RICH_CHANCE := 0.12
+const RICH_SIZE_MULT := 2
+const DEPTH := 4 ## max cells below the surface row
+## Guaranteed veins near the crash site, each side: column offset range.
+const START_VEINS := 2
+const START_OFFSET := Vector2i(5, 22)
+## Storm bolts that hit open ground fuse it to glass this often.
+const FUSE_CHANCE := 0.45
+
+const TILES := [WorldTiles.COPPER_VEIN, WorldTiles.SCRAP_VEIN, WorldTiles.FROST_VEIN,
+	WorldTiles.EMBER_VEIN, WorldTiles.FUSED_GLASS]
+
+## Biome -> vein tile.
+const BIOME_TILE := {
+	SurfaceBiomeCatalog.FOREST: WorldTiles.COPPER_VEIN,
+	SurfaceBiomeCatalog.SWAMP: WorldTiles.COPPER_VEIN,
+	SurfaceBiomeCatalog.DESERT: WorldTiles.SCRAP_VEIN,
+	SurfaceBiomeCatalog.CANYON: WorldTiles.SCRAP_VEIN,
+	SurfaceBiomeCatalog.TUNDRA: WorldTiles.FROST_VEIN,
+	SurfaceBiomeCatalog.CRYSTAL_WASTE: WorldTiles.FROST_VEIN,
+	SurfaceBiomeCatalog.ASHLAND: WorldTiles.EMBER_VEIN,
+	SurfaceBiomeCatalog.VOIDSCAR: WorldTiles.EMBER_VEIN,
+}
+
+## Biome -> drops per vein cell: [id, amount, chance].
+const BIOME_DROPS := {
+	SurfaceBiomeCatalog.FOREST: [[ItemCatalog.MINERAL, 1, 1.0], [ItemCatalog.CLAY, 1, 0.4], [ItemCatalog.QUARTZ, 1, 0.15]],
+	SurfaceBiomeCatalog.SWAMP: [[ItemCatalog.BOG_IRON, 1, 1.0], [ItemCatalog.PEAT, 1, 0.4]],
+	SurfaceBiomeCatalog.DESERT: [[ItemCatalog.SCRAP, 2, 1.0], [ItemCatalog.QUARTZ, 1, 0.3]],
+	SurfaceBiomeCatalog.CANYON: [[ItemCatalog.SCRAP, 1, 1.0], [ItemCatalog.MINERAL, 1, 1.0], [ItemCatalog.CLAY, 1, 0.3]],
+	SurfaceBiomeCatalog.TUNDRA: [[ItemCatalog.FROST_IRON, 1, 1.0], [ItemCatalog.RIME, 1, 0.4]],
+	SurfaceBiomeCatalog.CRYSTAL_WASTE: [[ItemCatalog.QUARTZ, 1, 1.0], [ItemCatalog.CRYSTAL, 1, 0.2], [ItemCatalog.GEODE, 1, 0.12]],
+	SurfaceBiomeCatalog.ASHLAND: [[ItemCatalog.SULFUR, 1, 1.0], [ItemCatalog.CINDER, 1, 0.3], [ItemCatalog.OBSIDIAN, 1, 0.15]],
+	SurfaceBiomeCatalog.VOIDSCAR: [[ItemCatalog.MAGNETITE, 1, 1.0], [ItemCatalog.VOID_FRAGMENT, 1, 0.1]],
+}
+## Vein tile -> drops when the biome has no table (e.g. dug from another biome's column).
+const TILE_DROPS := {
+	WorldTiles.COPPER_VEIN: [[ItemCatalog.MINERAL, 1, 1.0]],
+	WorldTiles.SCRAP_VEIN: [[ItemCatalog.SCRAP, 2, 1.0]],
+	WorldTiles.FROST_VEIN: [[ItemCatalog.FROST_IRON, 1, 1.0]],
+	WorldTiles.EMBER_VEIN: [[ItemCatalog.SULFUR, 1, 1.0]],
+	WorldTiles.FUSED_GLASS: [[ItemCatalog.STORM_GLASS, 1, 0.35]],
+}
+
+
+static func is_vein(atlas_x: int) -> bool:
+	return TILES.has(atlas_x)
+
+
+static func tile_for_biome(biome_id: String) -> int:
+	return int(BIOME_TILE.get(SurfaceBiomeCatalog.normalize_id(biome_id), WorldTiles.COPPER_VEIN))
+
+
+## Drops for one mined vein cell. `biome_id`: biome the rig stands in.
+static func roll(atlas_x: int, biome_id: String, luck: float = 0.0) -> Array:
+	var out: Array = []
+	if not is_vein(atlas_x):
+		return out
+	var table: Array = TILE_DROPS.get(atlas_x, [])
+	var b := SurfaceBiomeCatalog.normalize_id(biome_id)
+	if atlas_x != WorldTiles.FUSED_GLASS and BIOME_DROPS.has(b) and int(BIOME_TILE.get(b, -1)) == atlas_x:
+		table = BIOME_DROPS[b]
+	for d in table:
+		var chance := float(d[2])
+		if chance >= 1.0 or randf() < chance * (1.0 + maxf(luck, 0.0)):
+			out.append({"id": str(d[0]), "amount": int(d[1])})
+	return out
+
+
+## Every item a vein can drop (DigLoot source list, so verify_items sees them as obtainable).
+static func loot_items() -> PackedStringArray:
+	var out := PackedStringArray()
+	for t in [BIOME_DROPS.values(), TILE_DROPS.values()]:
+		for table in t:
+			for d in table:
+				if not out.has(str(d[0])):
+					out.append(str(d[0]))
+	return out
