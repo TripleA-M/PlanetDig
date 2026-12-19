@@ -52,6 +52,11 @@ const ROCK_COPPER := 34
 const ROCK_SCRAP := 35
 const ROCK_FROST := 36
 const ROCK_EMBER := 37
+## One boulder per biome since 0.8.6 (desert, swamp, crystal waste, voidscar got their own).
+const ROCK_SAND := 38
+const ROCK_BOG := 39
+const ROCK_CRYSTAL := 40
+const ROCK_VOID := 41
 const HULL := MAGMA_ROCK ## Legacy alias (old hull / fused earth).
 
 const SAND_SOURCE_ID := 1
@@ -82,6 +87,10 @@ const ROCK_COPPER_SOURCE_ID := 25
 const ROCK_SCRAP_SOURCE_ID := 26
 const ROCK_FROST_SOURCE_ID := 27
 const ROCK_EMBER_SOURCE_ID := 28
+const ROCK_SAND_SOURCE_ID := 29
+const ROCK_BOG_SOURCE_ID := 30
+const ROCK_CRYSTAL_SOURCE_ID := 31
+const ROCK_VOID_SOURCE_ID := 32
 
 ## Legacy alias used by older dig sites.
 const ORE := MINERAL
@@ -162,6 +171,14 @@ static func paint_source_id(atlas_x: int) -> int:
 			return ROCK_FROST_SOURCE_ID
 		ROCK_EMBER:
 			return ROCK_EMBER_SOURCE_ID
+		ROCK_SAND:
+			return ROCK_SAND_SOURCE_ID
+		ROCK_BOG:
+			return ROCK_BOG_SOURCE_ID
+		ROCK_CRYSTAL:
+			return ROCK_CRYSTAL_SOURCE_ID
+		ROCK_VOID:
+			return ROCK_VOID_SOURCE_ID
 		_:
 			return SOURCE_ID
 
@@ -224,7 +241,7 @@ static func is_solid(atlas_x: int) -> bool:
 
 ## Pass-through scenery that can still be selected and dug (surface outcrops).
 static func is_prop(atlas_x: int) -> bool:
-	return atlas_x >= ROCK_COPPER and atlas_x <= ROCK_EMBER
+	return atlas_x >= ROCK_COPPER and atlas_x <= ROCK_VOID
 
 
 static func is_magma_rock(atlas_x: int) -> bool:
@@ -264,7 +281,7 @@ static func dig_hardness(atlas_x: int) -> int:
 	match atlas_x:
 		DIRT, GRASS, SAND, SNOW, ASH, MUD, VOID_SOIL, TOXIC_ROCK, ARTIFACT, MINERAL, SCAFFOLD, RELIC_CACHE:
 			return 0 ## Hands can break soft ground / surface loot
-		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, FUSED_GLASS, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER:
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, FUSED_GLASS, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER, ROCK_SAND, ROCK_BOG, ROCK_CRYSTAL, ROCK_VOID:
 			return 0 ## Starter veins: hands can mine them
 		SANDSTONE, PRISM_CRUST:
 			return 0 ## Biome topsoil (dirt-equivalent ground)
@@ -307,7 +324,7 @@ static func dig_hp(atlas_x: int) -> int:
 			return 7
 		METEORITE:
 			return 9
-		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER:
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER, ROCK_SAND, ROCK_BOG, ROCK_CRYSTAL, ROCK_VOID:
 			return 5
 		FUSED_GLASS:
 			return 4
@@ -380,7 +397,7 @@ static func ore_yield(atlas_x: int) -> int:
 			return 1
 		METEORITE:
 			return 3
-		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER:
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER, ROCK_SAND, ROCK_BOG, ROCK_CRYSTAL, ROCK_VOID:
 			return 3
 		CRYSTAL, DIAMOND:
 			return 1

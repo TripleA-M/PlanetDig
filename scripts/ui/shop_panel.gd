@@ -161,6 +161,7 @@ func _buy() -> void:
 			Sfx.play("ui_confirm")
 			_status.text = "BOUGHT: %s." % str(row["name"]).to_upper()
 			return
+	Sfx.play("shop_fail")
 	match status:
 		"MAX":
 			_status.text = "ALREADY MAXED."

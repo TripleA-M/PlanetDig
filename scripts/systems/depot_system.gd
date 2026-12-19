@@ -108,7 +108,6 @@ func press_depot() -> String:
 			_say("NEEDS TWO SOLID BLOCKS UNDER IT. STAND ON FLAT GROUND.")
 			return "no_site"
 		state.set_depot_x(posmod(left, state.world_width_tiles))
-		Sfx.play("ui_confirm")
 		_flash = 0.6
 		_say("INCINERATOR BUILT. FEED IT CARGO. B.")
 		built.emit()
@@ -123,7 +122,6 @@ func press_depot() -> String:
 		return "empty"
 	var credits: int = state.last_deposit_credits
 	_flash = 1.0
-	Sfx.play("ui_confirm")
 	_say("INCINERATED %d UNITS. +%d CREDITS. STOCK UPDATED." % [units, credits] if credits > 0 else "INCINERATED %d UNITS. STOCK UPDATED." % units)
 	incinerated.emit(units, credits)
 	return "burned"

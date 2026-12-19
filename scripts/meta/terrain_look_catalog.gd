@@ -106,11 +106,11 @@ static func glint_color(a: int) -> Color:
 			return Color(1.0, 0.95, 0.8, 0.7)
 		W.METEORITE:
 			return Color(1.0, 0.75, 0.4, 1.0)
-		W.COPPER_VEIN, W.EMBER_VEIN, W.ROCK_COPPER, W.ROCK_EMBER:
+		W.COPPER_VEIN, W.EMBER_VEIN, W.ROCK_COPPER, W.ROCK_EMBER, W.ROCK_SAND:
 			return Color(1.0, 0.8, 0.5, 0.8)
-		W.FROST_VEIN, W.FUSED_GLASS, W.ROCK_FROST:
+		W.FROST_VEIN, W.FUSED_GLASS, W.ROCK_FROST, W.ROCK_CRYSTAL:
 			return Color(0.75, 0.95, 1.0, 0.8)
-		W.SCRAP_VEIN, W.ROCK_SCRAP:
+		W.SCRAP_VEIN, W.ROCK_SCRAP, W.ROCK_BOG, W.ROCK_VOID:
 			return Color(0.9, 0.9, 0.95, 0.6)
 		_:
 			return Color(0, 0, 0, 0)

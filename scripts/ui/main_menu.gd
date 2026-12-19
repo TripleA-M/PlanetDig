@@ -246,6 +246,7 @@ func _make_btn(text: String, cb: Callable) -> Button:
 
 
 func _focus_primary() -> void:
+	Sfx.play("title", 0.0)
 	if not _continue_btn.disabled:
 		_continue_btn.grab_focus()
 	else:

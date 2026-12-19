@@ -2,15 +2,16 @@
 
 A side-view steampunk dig-and-survive game on a finite, looping planet. You are a crashed digging robot. Dig down through the strata, fill your cargo hold, burn it at the incinerator for credits and stock, buy better drills at the HowToDig shop, and rebirth into harder worlds. The whole game is played on the keyboard.
 
-Built with **Godot 4.8** (Forward Plus), GDScript only. Version: see [`VERSION`](VERSION).
+Built with **Godot 4.8** (Forward Plus), GDScript only. Current version: see [`VERSION`](VERSION); history in [`CHANGE_LOG.md`](CHANGE_LOG.md).
 
 ## AI usage disclaimer
 
-**Planet Dig was made with AI assistance from Claude (Anthropic).** The code, the generated pixel art (tiles, robot, items, UI, backdrops, the app icon) and the sound effects were written and produced with Claude, directed and reviewed by the project owner. Art is generated procedurally by scripts, and game logic is GDScript written with Claude's help. Treat this as an AI-assisted work, and expect rough edges. Third-party assets and code keep their own licenses, listed under Credits below.
+**Planet Dig was made with AI assistance from Claude (Anthropic).** The code, the generated pixel art (tiles, robot, items, UI, backdrops, the app icon) and the sound effects were written and produced with Claude, directed and reviewed by the project owner. Art is generated procedurally by scripts in [`tools/`](tools/), and game logic is GDScript written with Claude's help. Treat the project as an AI-assisted work, and expect rough edges. Third-party assets and code keep their own licenses, listed under Credits below.
 
 ## Play
 
-Download the build for your system from the [Releases](https://github.com/TripleA-M/PlanetDig/releases) page: Windows (zip), Linux (tar.gz) or macOS (zip). The Linux and macOS builds have not been tested on those systems. To run from source, open the folder in Godot 4.8 and press F5.
+- **Demo builds** for Windows, Linux and macOS are on the Releases page of the public repository, [TripleA-M/PlanetDig](https://github.com/TripleA-M/PlanetDig/releases). The Linux and macOS builds are untested on those systems.
+- **From source:** open this folder in Godot 4.8, press **F5**. The run scene is `scenes/ui/main_menu.tscn`.
 
 ### Controls (keyboard only)
 
@@ -27,9 +28,13 @@ Download the build for your system from the [Releases](https://github.com/Triple
 | F | Upgrade the dig at the bench |
 | Esc | Pause: Save, Load, Settings |
 
-Dig ground and ore into your cargo hold, walk back to the surface, build an incinerator on flat ground (two solid blocks under it) and burn the hold. Material becomes stock for crafting, and fodder blocks pay credits to spend at the shop. Ore rocks stand above ground: walk through them or dig them by hand.
+### The loop
+
+Dig ground and ore into your cargo hold. Walk back to the surface, build an incinerator on flat ground (two solid blocks under it) and burn the hold: material becomes stock for crafting, and fodder blocks pay credits. Spend credits and stock on drills and upgrades at the shop. Surface ore rocks stand above ground: walk through them or dig them by hand for early ore. Break the core to prestige.
 
 ## Credits and licenses
+
+Additional sound effects by Ovani Sound (royalty-free licence; the sound files are bundled in game builds only, not in this repository).
 
 Full texts are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); the game also shows credits in its menu.
 
@@ -37,6 +42,19 @@ Full texts are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); the game a
 - **Godot Engine**, MIT License. Copyright Juan Linietsky, Ariel Manzur and Godot Engine contributors.
 - **Lit** by Shawn Deprey (Fading Lantern Games), MIT License.
 - **Phantom Camera** by Marcus Skov, MIT License.
-- **Boot Splash Plus** by GamingFirstOne, MIT License.
+- Additional sound effects by **Ovani Sound** (royalty-free licence; the sound files ship inside game builds only, not in this repository).
 
-The game itself is all rights reserved, see [`LICENSE`](LICENSE).
+## Project layout
+
+| Path | Owns |
+| --- | --- |
+| `scripts/autoload/` | Run and meta state (`GameState`) |
+| `scripts/world/` | Chunks, caves, crater, background, tiles |
+| `scripts/player/` | Movement, hands, drone |
+| `scripts/systems/` | Digging, crafting, depot, FX, survival, hazards |
+| `scripts/ui/`, `scenes/ui/` | Menus, HUD, inventory, shop, pause |
+| `scripts/meta/` | Catalogs: items, strata, biomes, shop, unlocks |
+| `tests/`, `tools/` | Headless `verify_*.gd` checks and art/baking tools |
+| `addons/` | Third-party only |
+
+Design notes live in [`docs/`](docs/) (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/PLAYTEST.md`](docs/PLAYTEST.md), [`docs/ART_STYLE.md`](docs/ART_STYLE.md)).

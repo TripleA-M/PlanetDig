@@ -18,31 +18,33 @@ const START_OFFSET := Vector2i(5, 22)
 const FUSE_CHANCE := 0.45
 
 const TILES := [WorldTiles.ROCK_COPPER, WorldTiles.ROCK_SCRAP, WorldTiles.ROCK_FROST,
-	WorldTiles.ROCK_EMBER, WorldTiles.COPPER_VEIN, WorldTiles.SCRAP_VEIN, WorldTiles.FROST_VEIN,
+	WorldTiles.ROCK_EMBER, WorldTiles.ROCK_SAND, WorldTiles.ROCK_BOG, WorldTiles.ROCK_CRYSTAL,
+	WorldTiles.ROCK_VOID, WorldTiles.COPPER_VEIN, WorldTiles.SCRAP_VEIN, WorldTiles.FROST_VEIN,
 	WorldTiles.EMBER_VEIN, WorldTiles.FUSED_GLASS]
 
-## Biome -> vein tile.
+## Biome -> boulder tile (one boulder per biome since 0.8.6).
 const BIOME_TILE := {
 	SurfaceBiomeCatalog.FOREST: WorldTiles.ROCK_COPPER,
-	SurfaceBiomeCatalog.SWAMP: WorldTiles.ROCK_COPPER,
-	SurfaceBiomeCatalog.DESERT: WorldTiles.ROCK_SCRAP,
+	SurfaceBiomeCatalog.SWAMP: WorldTiles.ROCK_BOG,
+	SurfaceBiomeCatalog.DESERT: WorldTiles.ROCK_SAND,
 	SurfaceBiomeCatalog.CANYON: WorldTiles.ROCK_SCRAP,
 	SurfaceBiomeCatalog.TUNDRA: WorldTiles.ROCK_FROST,
-	SurfaceBiomeCatalog.CRYSTAL_WASTE: WorldTiles.ROCK_FROST,
+	SurfaceBiomeCatalog.CRYSTAL_WASTE: WorldTiles.ROCK_CRYSTAL,
 	SurfaceBiomeCatalog.ASHLAND: WorldTiles.ROCK_EMBER,
-	SurfaceBiomeCatalog.VOIDSCAR: WorldTiles.ROCK_EMBER,
+	SurfaceBiomeCatalog.VOIDSCAR: WorldTiles.ROCK_VOID,
 }
 
-## Biome -> drops per vein cell: [id, amount, chance].
+## Biome -> drops per boulder cell: [id, amount, chance]. A guaranteed staple, then the biome's
+## own materials; chances under 1 are scaled by BiomeResourceCatalog.RARE_SCALE (rare is rare).
 const BIOME_DROPS := {
-	SurfaceBiomeCatalog.FOREST: [[ItemCatalog.MINERAL, 1, 1.0], [ItemCatalog.CLAY, 1, 0.4], [ItemCatalog.QUARTZ, 1, 0.15]],
-	SurfaceBiomeCatalog.SWAMP: [[ItemCatalog.BOG_IRON, 1, 1.0], [ItemCatalog.PEAT, 1, 0.4]],
-	SurfaceBiomeCatalog.DESERT: [[ItemCatalog.SCRAP, 2, 1.0], [ItemCatalog.QUARTZ, 1, 0.3]],
-	SurfaceBiomeCatalog.CANYON: [[ItemCatalog.SCRAP, 1, 1.0], [ItemCatalog.MINERAL, 1, 1.0], [ItemCatalog.CLAY, 1, 0.3]],
-	SurfaceBiomeCatalog.TUNDRA: [[ItemCatalog.FROST_IRON, 1, 1.0], [ItemCatalog.RIME, 1, 0.4]],
-	SurfaceBiomeCatalog.CRYSTAL_WASTE: [[ItemCatalog.QUARTZ, 1, 1.0], [ItemCatalog.CRYSTAL, 1, 0.2], [ItemCatalog.GEODE, 1, 0.12]],
-	SurfaceBiomeCatalog.ASHLAND: [[ItemCatalog.SULFUR, 1, 1.0], [ItemCatalog.CINDER, 1, 0.3], [ItemCatalog.OBSIDIAN, 1, 0.15]],
-	SurfaceBiomeCatalog.VOIDSCAR: [[ItemCatalog.MAGNETITE, 1, 1.0], [ItemCatalog.VOID_FRAGMENT, 1, 0.1]],
+	SurfaceBiomeCatalog.FOREST: [[ItemCatalog.MINERAL, 1, 1.0], [ItemCatalog.CLAY, 1, 0.4], [ItemCatalog.QUARTZ, 1, 0.15], [ItemCatalog.RESIN, 1, 0.1]],
+	SurfaceBiomeCatalog.SWAMP: [[ItemCatalog.BOG_IRON, 1, 1.0], [ItemCatalog.PEAT, 1, 0.4], [ItemCatalog.SPORE_SAC, 1, 0.12]],
+	SurfaceBiomeCatalog.DESERT: [[ItemCatalog.SCRAP, 2, 1.0], [ItemCatalog.QUARTZ, 1, 0.3], [ItemCatalog.CLAY, 1, 0.2], [ItemCatalog.SUNSTONE, 1, 0.12]],
+	SurfaceBiomeCatalog.CANYON: [[ItemCatalog.SCRAP, 1, 1.0], [ItemCatalog.MINERAL, 1, 1.0], [ItemCatalog.CLAY, 1, 0.3], [ItemCatalog.WIND_GLASS, 1, 0.12]],
+	SurfaceBiomeCatalog.TUNDRA: [[ItemCatalog.FROST_IRON, 1, 1.0], [ItemCatalog.RIME, 1, 0.4], [ItemCatalog.HAILSTONE, 1, 0.12]],
+	SurfaceBiomeCatalog.CRYSTAL_WASTE: [[ItemCatalog.QUARTZ, 1, 1.0], [ItemCatalog.CRYSTAL, 1, 0.2], [ItemCatalog.GEODE, 1, 0.12], [ItemCatalog.RESONANCE_ORE, 1, 0.08]],
+	SurfaceBiomeCatalog.ASHLAND: [[ItemCatalog.SULFUR, 1, 1.0], [ItemCatalog.CINDER, 1, 0.3], [ItemCatalog.OBSIDIAN, 1, 0.15], [ItemCatalog.EMBER_CRYSTAL, 1, 0.08]],
+	SurfaceBiomeCatalog.VOIDSCAR: [[ItemCatalog.MAGNETITE, 1, 1.0], [ItemCatalog.OBSIDIAN, 1, 0.2], [ItemCatalog.VOID_FRAGMENT, 1, 0.1]],
 }
 ## Vein tile -> drops when the biome has no table (e.g. dug from another biome's column).
 const TILE_DROPS := {
@@ -50,6 +52,10 @@ const TILE_DROPS := {
 	WorldTiles.ROCK_SCRAP: [[ItemCatalog.SCRAP, 2, 1.0]],
 	WorldTiles.ROCK_FROST: [[ItemCatalog.FROST_IRON, 1, 1.0]],
 	WorldTiles.ROCK_EMBER: [[ItemCatalog.SULFUR, 1, 1.0]],
+	WorldTiles.ROCK_SAND: [[ItemCatalog.SCRAP, 2, 1.0]],
+	WorldTiles.ROCK_BOG: [[ItemCatalog.BOG_IRON, 1, 1.0]],
+	WorldTiles.ROCK_CRYSTAL: [[ItemCatalog.QUARTZ, 1, 1.0]],
+	WorldTiles.ROCK_VOID: [[ItemCatalog.MAGNETITE, 1, 1.0]],
 	WorldTiles.COPPER_VEIN: [[ItemCatalog.MINERAL, 1, 1.0]],
 	WorldTiles.SCRAP_VEIN: [[ItemCatalog.SCRAP, 2, 1.0]],
 	WorldTiles.FROST_VEIN: [[ItemCatalog.FROST_IRON, 1, 1.0]],

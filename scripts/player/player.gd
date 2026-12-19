@@ -19,6 +19,8 @@ const JUMP_CUT := 0.5
 var _coyote_t: float = 0.0
 var _buffer_t: float = 0.0
 var _was_on_floor: bool = true
+var _step_dist: float = 0.0
+const STEP_PX := 22.0
 var _fall_speed: float = 0.0
 var _juice: PlayerJuice
 var _air_jumps_left: int = 0
@@ -29,6 +31,8 @@ const MAX_FALL_SPEED := 520.0
 ## Emitted on touchdown with the downward speed at impact (fall damage, FX).
 signal landed(fall_speed: float)
 signal jumped(air: bool)
+## One footfall while walking on the ground (SfxDirector).
+signal stepped
 ## Action held this frame: the drill is out, pointing `dir` (creatures in reach get hit).
 signal drilling(dir: Vector2)
 
@@ -140,6 +144,13 @@ func _after_move() -> void:
 		_fall_speed = 0.0
 	else:
 		_fall_speed = 0.0
+	if on_floor and absf(velocity.x) > 20.0:
+		_step_dist += absf(velocity.x) * get_physics_process_delta_time()
+		if _step_dist >= STEP_PX:
+			_step_dist = 0.0
+			stepped.emit()
+	else:
+		_step_dist = STEP_PX * 0.5
 	_was_on_floor = on_floor
 
 

@@ -41,3 +41,6 @@ __pycache__/
 slot_*.json
 export_credentials.cfg
 *.keystore
+
+# Licensed sound pack conversions (Ovani): bundled into builds only, never committed
+/audio/pack/

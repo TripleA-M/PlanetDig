@@ -21,6 +21,13 @@ var _bed: int = 0
 var _ambient_id: String = ""
 var _bed_gain: Array[float] = [0.0, 0.0]
 var _bed_db: Array[float] = [SILENT_DB, SILENT_DB]
+## Surface biome bed (pack loops): two players crossfade between biomes; fades out underground.
+var _biome_players: Array[AudioStreamPlayer] = []
+var _biome_id: String = ""
+var _biome_cur: int = 0
+var _biome_gain: Array[float] = [0.0, 0.0]
+var _biome_db: Array[float] = [SILENT_DB, SILENT_DB]
+var _biome_on: bool = true
 ## Seconds until the current bed variant hands over to the next one.
 var _bed_left: float = 0.0
 
@@ -38,6 +45,12 @@ func _ready() -> void:
 		bed.volume_db = SILENT_DB
 		add_child(bed)
 		_beds.append(bed)
+	for i in 2:
+		var bp := AudioStreamPlayer.new()
+		bp.bus = &"Master"
+		bp.volume_db = SILENT_DB
+		add_child(bp)
+		_biome_players.append(bp)
 	_load_volume()
 	get_viewport().gui_focus_changed.connect(_on_focus_changed)
 	get_tree().node_added.connect(_on_node_added)
@@ -72,6 +85,46 @@ func set_ambient(id: String) -> void:
 		_start_bed()
 
 
+## Crossfade to a surface biome bed ("" = silence). Needs the pack loop; silent without it.
+func set_biome_ambient(id: String) -> void:
+	if id == _biome_id:
+		return
+	_biome_id = id
+	var list := _streams(id) if SfxCatalog.SOUNDS.has(id) else []
+	if list.is_empty():
+		return
+	var stream: AudioStream = list[0]
+	if "loop" in stream:
+		stream.set("loop", true)
+	_biome_cur = 1 - _biome_cur
+	_biome_gain[_biome_cur] = 0.0
+	_biome_db[_biome_cur] = float(SfxCatalog.SOUNDS[id])
+	var p := _biome_players[_biome_cur]
+	p.stream = stream
+	p.volume_db = SILENT_DB
+	p.play()
+
+
+## The bed plays on the surface only.
+func set_biome_audible(on: bool) -> void:
+	_biome_on = on
+
+
+func _update_biome(delta: float) -> void:
+	var live := SfxCatalog.SOUNDS.has(_biome_id) and _biome_on
+	for i in _biome_players.size():
+		var p := _biome_players[i]
+		var target := 1.0 if live and i == _biome_cur else 0.0
+		_biome_gain[i] = move_toward(_biome_gain[i], target, delta / AMBIENT_FADE_SEC)
+		if not p.playing:
+			continue
+		if _biome_gain[i] <= 0.0 and target <= 0.0:
+			p.stop()
+			continue
+		var amp := sqrt(_biome_gain[i]) * sfx_volume
+		p.volume_db = maxf(_biome_db[i] + linear_to_db(maxf(amp, 0.001)), SILENT_DB)
+
+
 ## Start another variant of the current bed on the idle player.
 func _start_bed() -> void:
 	var stream := _pick(_ambient_id)
@@ -88,6 +141,7 @@ func _start_bed() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_biome(delta)
 	var live := SfxCatalog.SOUNDS.has(_ambient_id)
 	if live:
 		_bed_left -= delta

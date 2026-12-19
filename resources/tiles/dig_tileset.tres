@@ -29,6 +29,10 @@
 [ext_resource type="Texture2D" path="res://art/tiles/rocks/scrap_rock.png" id="27_rock_scrap"]
 [ext_resource type="Texture2D" path="res://art/tiles/rocks/frost_rock.png" id="28_rock_frost"]
 [ext_resource type="Texture2D" path="res://art/tiles/rocks/ember_rock.png" id="29_rock_ember"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/sand_rock.png" id="30_rock_sand"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/bog_rock.png" id="31_rock_bog"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/crystal_rock.png" id="32_rock_crystal"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/void_rock.png" id="33_rock_void"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_dig"]
 texture = ExtResource("1_atlas")
@@ -4322,6 +4326,38 @@ texture_region_size = Vector2i(32, 32)
 0:2/0 = 0
 0:3/0 = 0
 
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_sand_rock"]
+texture = ExtResource("30_rock_sand")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_bog_rock"]
+texture = ExtResource("31_rock_bog")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_crystal_rock"]
+texture = ExtResource("32_rock_crystal")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_void_rock"]
+texture = ExtResource("33_rock_void")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
 [resource]
 tile_size = Vector2i(32, 32)
 physics_layer_0/collision_layer = 1
@@ -4354,3 +4390,7 @@ sources/25 = SubResource("TileSetAtlasSource_copper_rock")
 sources/26 = SubResource("TileSetAtlasSource_scrap_rock")
 sources/27 = SubResource("TileSetAtlasSource_frost_rock")
 sources/28 = SubResource("TileSetAtlasSource_ember_rock")
+sources/29 = SubResource("TileSetAtlasSource_sand_rock")
+sources/30 = SubResource("TileSetAtlasSource_bog_rock")
+sources/31 = SubResource("TileSetAtlasSource_crystal_rock")
+sources/32 = SubResource("TileSetAtlasSource_void_rock")

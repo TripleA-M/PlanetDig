@@ -2,11 +2,12 @@
   "sections": [
     {"title": "Effects", "entries": [
       {"name": "Weather FX Free", "author": "heyheythere", "license": "CC BY 4.0", "url": "https://heyheythere.itch.io/weather-fx-free"}]},
+    {"title": "Sound", "entries": [
+      {"name": "Additional sound effects", "author": "Ovani Sound", "license": "Royalty-free licence", "url": "https://ovanisound.com"}]},
     {"title": "Engine", "entries": [
       {"name": "Godot Engine", "author": "Godot Engine contributors, Juan Linietsky, Ariel Manzur", "license": "MIT", "url": "https://godotengine.org/license"}]},
     {"title": "Addons", "entries": [
       {"name": "Lit", "author": "Shawn Deprey (Fading Lantern Games)", "license": "MIT", "url": ""},
-      {"name": "Phantom Camera", "author": "Marcus Skov", "license": "MIT", "url": ""},
-      {"name": "Boot Splash Plus", "author": "GamingFirstOne", "license": "MIT", "url": ""}]}
+      {"name": "Phantom Camera", "author": "Marcus Skov", "license": "MIT", "url": ""}]}
   ]
 }

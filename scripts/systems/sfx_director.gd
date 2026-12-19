@@ -22,11 +22,14 @@ func _ready() -> void:
 	if player != null:
 		if player.has_signal("jumped"):
 			player.connect("jumped", func(air: bool) -> void: _play("double_jump" if air else "jump", 0.05))
+		if player.has_signal("stepped"):
+			player.connect("stepped", func() -> void: _play("step", 0.1, 0.0, 90))
 		if player.has_signal("landed"):
 			player.connect("landed", func(v: float) -> void: _play("land", 0.08, clampf((v - 300.0) / 60.0, -8.0, 4.0)))
 	var st := GameStateStore.get_state()
 	if st != null:
 		st.crafted.connect(func(_id: String) -> void: _play("craft", 0.02))
+		st.cargo_spilled.connect(func(_i: String, _a: int, _c: float) -> void: _play("cargo_full", 0.02, 0.0, 700))
 		_last_dig_level = st.dig_level
 		_last_hp = st.hp
 		_connect_state(st.dig_level_changed, _on_dig_level)
@@ -71,17 +74,27 @@ func _ready() -> void:
 	_connect_group_signal("creature_system", "creature_killed", func(_k: String, _p: Vector2, _d: Dictionary) -> void: _play("creature_die", 0.1))
 	_connect_group_signal("dig_combo", "combo_reward", func(_id: String, _n: int, _c: int) -> void: _play("combo", 0.0, 0.0, 200))
 	_connect_group_signal("layer_threats", "threat_changed", _on_threat)
+	_connect_group_signal("depot_system", "built", func() -> void: _play("incinerator_build", 0.0))
+	_connect_group_signal("depot_system", "incinerated", func(_u: int, _c: int) -> void: _play("incinerator_burn", 0.0))
+	_connect_group_signal("biome_tracker", "biome_discovered", func(_b: String) -> void: _play("biome_found", 0.0))
+	_connect_group_signal("biome_tracker", "biome_changed", func(b: String) -> void: _sfx.call("set_biome_ambient", SfxCatalog.biome_sound(b)))
 
 
 func _exit_tree() -> void:
 	if _sfx != null:
 		_sfx.call("set_ambient", "")
+		_sfx.call("set_biome_ambient", "")
 
 
 ## GameState outlives this scene, so connect methods (auto-disconnected when freed).
 func _connect_state(sig: Signal, cb: Callable) -> void:
 	if not sig.is_connected(cb):
 		sig.connect(cb)
+
+
+func _process(_delta: float) -> void:
+	var st := GameStateStore.get_state()
+	_sfx.call("set_biome_audible", st != null and st.at_surface)
 
 
 func _on_dig_level(level: int) -> void:
@@ -157,7 +170,7 @@ func _on_skill_points(points: int) -> void:
 func _connect_group_signal(group: String, sig: String, cb: Callable) -> void:
 	var n := get_tree().get_first_node_in_group(group)
 	if n == null:
-		var by_name := {"blast_system": "../BlastSystem", "line_dig_system": "../LineDigSystem", "falling_blocks": "../FallingBlockSystem", "dig_combo": "../DigCombo", "hazard_system": "../HazardSystem", "creature_system": "../CreatureSystem", "discovery_system": "../DiscoverySystem", "event_system": "../EventSystem"}
+		var by_name := {"blast_system": "../BlastSystem", "line_dig_system": "../LineDigSystem", "falling_blocks": "../FallingBlockSystem", "dig_combo": "../DigCombo", "hazard_system": "../HazardSystem", "creature_system": "../CreatureSystem", "discovery_system": "../DiscoverySystem", "event_system": "../EventSystem", "depot_system": "../DepotSystem", "biome_tracker": "../BiomeTracker"}
 		n = get_node_or_null(str(by_name.get(group, "")))
 	if n != null and n.has_signal(sig):
 		n.connect(sig, cb)

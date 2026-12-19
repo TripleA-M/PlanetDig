@@ -25,6 +25,13 @@ const SOUNDS := {
 	"core_hit": -4.0, "core_break": -2.0, "unlock": -6.0, "rebirth": -5.0,
 	"thunder": -11.0, "drone_zap": -17.0,
 	## weather beds: Sfx rotates through the variants
+	## depot, cargo, shop, discovery, title (pack versions override the generated ones)
+	"cargo_full": -8.0, "shop_fail": -10.0, "incinerator_build": -6.0, "incinerator_burn": -7.0,
+	"biome_found": -9.0, "title": -8.0,
+	## surface biome beds (pack loops only: silent without audio/pack)
+	"amb_biome_forest": -26.0, "amb_biome_desert": -26.0, "amb_biome_tundra": -30.0,
+	"amb_biome_swamp": -28.0, "amb_biome_ashland": -28.0, "amb_biome_crystal_waste": -28.0,
+	"amb_biome_voidscar": -28.0,
 	"amb_rain": -24.0, "amb_snow": -26.0, "amb_sandstorm": -23.0, "amb_fog": -28.0, "amb_ashfall": -26.0,
 }
 
@@ -37,6 +44,12 @@ const VARIANTS := {
 	"amb_rain": 4, "amb_snow": 4, "amb_sandstorm": 4, "amb_fog": 4, "amb_ashfall": 4,
 }
 
+## Optional licensed sounds (tools/build_pack_sfx.py), never committed: id.ogg here wins over the
+## generated audio/sfx files of the same id.
+const PACK_DIR := "res://audio/pack/"
+## Biome with no bed of its own borrows another's.
+const BIOME_BED_ALIAS := {"canyon": "desert", "snow": "tundra"}
+
 const W := preload("res://scripts/world/world_tiles.gd")
 
 
@@ -45,9 +58,9 @@ static func material_of(atlas_x: int) -> String:
 	match atlas_x:
 		W.SCAFFOLD:
 			return "metal"
-		W.DIRT, W.GRASS, W.SAND, W.SNOW, W.ASH, W.MUD, W.VOID_SOIL, W.TOXIC_ROCK, W.MINERAL, W.ARTIFACT:
+		W.DIRT, W.GRASS, W.SAND, W.ROCK_SAND, W.ROCK_BOG, W.SNOW, W.ASH, W.MUD, W.VOID_SOIL, W.TOXIC_ROCK, W.MINERAL, W.ARTIFACT:
 			return "soft"
-		W.CRYSTAL, W.DIAMOND, W.ICE, W.PRISM_CRUST, W.VOID, W.FROST_VEIN, W.FUSED_GLASS, W.ROCK_FROST:
+		W.CRYSTAL, W.DIAMOND, W.ICE, W.PRISM_CRUST, W.VOID, W.FROST_VEIN, W.FUSED_GLASS, W.ROCK_FROST, W.ROCK_CRYSTAL:
 			return "crystal"
 		W.SCRAP_SEAM, W.IRON_ROCK, W.RELIC_CACHE, W.VAULT_SEAL, W.METEORITE, W.SCRAP_VEIN, W.ROCK_SCRAP:
 			return "metal"
@@ -75,7 +88,17 @@ static func ambient_sound(weather_kind: String) -> String:
 	return id if SOUNDS.has(id) else ""
 
 
+## Looping bed for a surface biome ("" = silence).
+static func biome_sound(biome_id: String) -> String:
+	var b := str(BIOME_BED_ALIAS.get(biome_id, biome_id))
+	var id := "amb_biome_" + b
+	return id if SOUNDS.has(id) else ""
+
+
 static func paths_for(id: String) -> PackedStringArray:
+	var packed := PACK_DIR + id + ".ogg"
+	if ResourceLoader.exists(packed):
+		return PackedStringArray([packed])
 	var out := PackedStringArray([DIR + id + ".wav"])
 	for i in range(2, int(VARIANTS.get(id, 1)) + 1):
 		out.append("%s%s_%d.wav" % [DIR, id, i])
