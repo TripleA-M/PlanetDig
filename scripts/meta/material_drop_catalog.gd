@@ -66,7 +66,7 @@ static func roll(atlas_x: int, biome_id: String, layer_id: String, weather: Stri
 	var storm := st != null and st.weather_storm
 	for rule in RULES:
 		var m := mult * (EventCatalog.STORM_DROP_MULT if storm and rule.has("weather") else 1.0)
-		if matches(rule, atlas_x, biome_id, layer_id, weather) and randf() < float(rule["chance"]) * m:
+		if matches(rule, atlas_x, biome_id, layer_id, weather) and randf() < float(rule["chance"]) * BiomeResourceCatalog.RARE_SCALE * m:
 			out.append({"id": str(rule["id"]), "amount": 1})
 	return out
 

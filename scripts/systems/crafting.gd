@@ -32,23 +32,10 @@ static func recipes() -> Array[Dictionary]:
 static func is_known(state: GameStateStore, recipe: Dictionary) -> bool:
 	if state == null or recipe.is_empty():
 		return false
-	## A tool tier stays hidden until the tier it needs is known or owned (no Drill before Pickaxe).
-	var need_tool: int = int(recipe.get("need_tool", -1))
-	if str(recipe.get("effect", "")) == "tool" and need_tool > 0 and state.dig_level < need_tool:
-		var prev := _tool_recipe(need_tool)
-		if not prev.is_empty() and not is_known(state, prev):
-			return false
 	for k in key_components(recipe):
 		if state.is_discovered(k):
 			return true
 	return false
-
-
-static func _tool_recipe(level: int) -> Dictionary:
-	for r in recipes():
-		if str(r.get("effect", "")) == "tool" and int(r.get("tool_level", -1)) == level:
-			return r
-	return {}
 
 
 ## The rarest cost items of a recipe: the ones that reveal it.
@@ -97,7 +84,7 @@ static func recipe_outputs(recipe: Dictionary) -> Dictionary:
 
 ## Recipes whose effect works on the rig directly (no bag item).
 static func is_direct_effect(recipe: Dictionary) -> bool:
-	return str(recipe.get("effect", "")) in ["tool", "minimap", "drone", "bench_upgrade"]
+	return str(recipe.get("effect", "")) in ["minimap", "drone", "bench_upgrade"]
 
 
 static func recipe_by_id(id: String) -> Dictionary:
@@ -111,8 +98,6 @@ static func recipe_tab(recipe: Dictionary) -> String:
 	if recipe.has("tab"):
 		return str(recipe["tab"])
 	var effect := str(recipe.get("effect", ""))
-	if effect == "tool":
-		return TAB_TOOLS
 	if effect == "minimap" or effect == "drone" or effect == "bench_upgrade":
 		return TAB_GEAR
 	if effect == "smelt":
@@ -128,17 +113,9 @@ static func matches_tab(recipe: Dictionary, tab: String) -> bool:
 	return recipe_tab(recipe) == tab
 
 
-## Ordered dig-tool upgrade path for visual nodes (Hands → … → Singularity).
+## Ordered drill upgrade path for visual nodes (Stub Drill → … → Singularity); bought at HowToDig.
 static func tool_upgrade_path() -> Array[Dictionary]:
-	var path: Array[Dictionary] = [{"id": "hands", "name": "Hands", "tool_level": 0}]
-	for r in recipes():
-		if str(r.get("effect", "")) == "tool":
-			path.append({
-				"id": str(r.get("id", "")),
-				"name": str(r.get("name", "")),
-				"tool_level": int(r.get("tool_level", 0)),
-			})
-	return path
+	return ShopCatalog.drill_path()
 
 
 static func craft_block_reason(state: GameStateStore, recipe: Dictionary) -> String:
@@ -148,6 +125,8 @@ static func craft_block_reason(state: GameStateStore, recipe: Dictionary) -> Str
 		return ""
 	if not is_known(state, recipe):
 		return "Unknown"
+	if not state.at_surface:
+		return "Surface only"
 	var need_tool: int = int(recipe.get("need_tool", -1))
 	if need_tool >= 0 and state.dig_level < need_tool:
 		return "Need %s" % WorldTiles.tool_tier_name(need_tool)
@@ -158,10 +137,6 @@ static func craft_block_reason(state: GameStateStore, recipe: Dictionary) -> Str
 		return "Owned"
 	if str(recipe.get("effect", "")) == "drone" and state.has_drone:
 		return "Owned"
-	if str(recipe.get("effect", "")) == "tool":
-		var tl: int = int(recipe.get("tool_level", 0))
-		if state.dig_level >= tl:
-			return "Owned"
 	if str(recipe.get("effect", "")) == "bench_upgrade" and state.bench_level >= MachineCatalog.BENCH_MAX:
 		return "Max bench"
 	if _at_max_owned(state, recipe):
@@ -197,6 +172,9 @@ static func can_craft(state: GameStateStore, recipe: Dictionary) -> bool:
 		return false
 	if not is_known(state, recipe):
 		return false
+	## Fabrication works only at the surface: stock is the depot's, and the bench is up there.
+	if not state.at_surface:
+		return false
 	var need_tool: int = int(recipe.get("need_tool", -1))
 	if need_tool >= 0 and state.dig_level < need_tool:
 		return false
@@ -207,10 +185,6 @@ static func can_craft(state: GameStateStore, recipe: Dictionary) -> bool:
 		return false
 	if str(recipe.get("effect", "")) == "drone" and state.has_drone:
 		return false
-	if str(recipe.get("effect", "")) == "tool":
-		var tl: int = int(recipe.get("tool_level", 0))
-		if state.dig_level >= tl:
-			return false
 	if str(recipe.get("effect", "")) == "bench_upgrade":
 		if state.bench_level >= MachineCatalog.BENCH_MAX:
 			return false
@@ -236,8 +210,6 @@ static func try_craft(state: GameStateStore, recipe_id: String) -> Dictionary:
 	if not state.spend_items(scaled_costs(state, recipe)):
 		return {"ok": false, "detail": "missing mats"}
 	match str(recipe.get("effect", "")):
-		"tool":
-			state.dig_level = maxi(state.dig_level, int(recipe.get("tool_level", 0)))
 		"minimap":
 			state.unlock_minimap()
 		"drone":

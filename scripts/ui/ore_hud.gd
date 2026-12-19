@@ -10,6 +10,8 @@ var _prompt_label: Label
 var _hint_label: Label
 var _warning_row: HBoxContainer
 var _warn_chips: Dictionary = {} ## id -> Label
+var _cargo_label: Label
+var _cargo_chip: PanelContainer
 
 
 var _edge_root: Control
@@ -28,6 +30,10 @@ func _ready() -> void:
 	_build_edge_warnings()
 	var state := GameStateStore.get_state()
 	state.prestige_unlock_gained.connect(_on_prestige_unlock)
+	state.cargo_overflow.connect(_on_cargo_overflow)
+	state.cargo_deposited.connect(func(_n: int, _c: int) -> void: _refresh_cargo())
+	state.cargo_changed.connect(_refresh_cargo)
+	state.inventory_changed.connect(_refresh_cargo)
 	_save_label = Label.new()
 	_save_label.add_theme_font_size_override("font_size", DigTokens.FONT_BODY)
 	_save_label.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -36,6 +42,7 @@ func _ready() -> void:
 	$Panel/Margin/VBox.add_child(_save_label)
 	_refresh_hint()
 	_refresh_prompt()
+	_refresh_cargo()
 	call_deferred("_bind_dig_loot_fx")
 
 
@@ -60,6 +67,30 @@ func _on_dig_blocked(_cell: Vector2i, atlas_x: int, hardness: int) -> void:
 		msg = "Can't dig here"
 	_save_label.text = msg
 	_save_label.modulate = DigTokens.WARNING
+	var tw := create_tween()
+	tw.tween_property(_save_label, "modulate:a", 1.0, 0.05)
+	tw.tween_interval(1.1)
+	tw.tween_property(_save_label, "modulate:a", 0.0, 0.45)
+
+
+## Hold and credits readout (always on: the loop is dig, fill, return, incinerate).
+func _refresh_cargo() -> void:
+	var state := GameStateStore.get_state()
+	if state == null or _cargo_label == null:
+		return
+	var used := state.cargo_total()
+	var cap := state.cargo_capacity()
+	_cargo_label.text = "%s   %d CR" % [CargoCatalog.readout(used, cap), state.item_count(ItemCatalog.CREDITS)]
+	var col := DigTokens.DANGER if used >= cap else (DigTokens.WARNING if used * 5 >= cap * 4 else DigTokens.OK)
+	_cargo_label.add_theme_color_override("font_color", col)
+	_cargo_chip.add_theme_stylebox_override("panel", DigTokens.make_chip_style(col))
+
+
+func _on_cargo_overflow(_lost: int) -> void:
+	if _save_label == null:
+		return
+	_save_label.text = "CARGO FULL. LOOT DROPPED. RETURN TO INCINERATOR."
+	_save_label.modulate = DigTokens.DANGER
 	var tw := create_tween()
 	tw.tween_property(_save_label, "modulate:a", 1.0, 0.05)
 	tw.tween_interval(1.1)
@@ -111,6 +142,11 @@ func _build_chip_layout() -> void:
 	hint_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hint_chip.visible = false
 	vbox.add_child(hint_chip)
+
+	_cargo_label = _make_chip_label("", DigTokens.OK)
+	_cargo_chip = _wrap_chip(_cargo_label, DigTokens.OK, "res://art/ui/icons/items/icon_credits.png")
+	_cargo_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	vbox.add_child(_cargo_chip)
 
 	_prompt_label = _make_chip_label("", DigTokens.OK)
 	_prompt_row = _wrap_chip(_prompt_label, DigTokens.OK)

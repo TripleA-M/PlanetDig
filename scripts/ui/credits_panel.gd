@@ -6,6 +6,7 @@ class_name CreditsPanel
 signal closed
 
 const DATA_PATH := "res://resources/credits.json"
+const AI_LINE := "Made with AI assistance from Claude (Anthropic): code, art and sound effects."
 const OWNER_LINE := "Planet Dig (c) 2026 SinaxDx. All rights reserved."
 
 var _back: Button
@@ -33,6 +34,7 @@ func _ready() -> void:
 			_add_entry(v, entry)
 
 	v.add_child(DigMenuChrome.muted_caption("Full licence texts: THIRD_PARTY_NOTICES.md"))
+	v.add_child(DigMenuChrome.muted_caption(AI_LINE))
 	v.add_child(DigMenuChrome.muted_caption(OWNER_LINE))
 
 	_back = Button.new()

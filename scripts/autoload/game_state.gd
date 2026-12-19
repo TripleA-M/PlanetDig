@@ -9,6 +9,15 @@ signal scrap_changed(amount: int)
 signal rations_changed(amount: int)
 signal flares_changed(amount: int)
 signal inventory_changed
+## Dug materials ride in the rig's cargo until the depot takes them.
+signal cargo_changed
+signal cargo_overflow(lost: int)
+## Loot the full hold could not take: DigSystem drops it on the ground (DroppedLoot).
+signal cargo_spilled(id: String, amount: int, credits: float)
+signal cargo_deposited(total: int, credits: int)
+signal depot_changed
+signal shop_changed
+signal shop_toggle_requested
 ## Positive bag gains during play (not save loads) — loot flyers / pickup popups / SFX.
 signal item_gained(item_id: String, amount: int)
 ## First time an item id enters the bag in this save (unlocks recipes that use it).
@@ -128,6 +137,20 @@ var hotbar_selected: int = -1
 
 ## Inventory stacks (item id -> count).
 var _inv: Dictionary = {}
+## Cargo hold (item id -> count): what the drill dug since the last deposit. Only the depot
+## moves it into `_inv`, and recipes spend `_inv`. Run state.
+var _cargo: Dictionary = {}
+## Fodder in the hold: blocks carried and the credits they will fetch once incinerated.
+var _cargo_ground: int = 0
+var _cargo_credits: float = 0.0
+## HowToDig shop levels bought this run (ShopCatalog id -> level). Run state.
+var shop_levels: Dictionary = {}
+## Canonical x of the built depot (-1 = none). Run state; cleared when the world regenerates.
+var depot_x: int = -1
+## True while the rig stands on the surface. DepotSystem keeps it current; crafting needs it.
+var at_surface: bool = true
+## Credits the last incineration paid.
+var last_deposit_credits: int = 0
 ## Item ids ever held in this save (id -> true). Survives rebirth; gates recipes.
 var discovered: Dictionary = {}
 ## Timed consumable buffs (RigModCatalog.BUFFS id -> seconds left). Run state.
@@ -515,6 +538,128 @@ func spend_items(costs: Dictionary) -> bool:
 func inventory_snapshot() -> Dictionary:
 	_ensure_inv_defaults()
 	return _inv.duplicate()
+
+
+func shop_level(id: String) -> int:
+	return int(shop_levels.get(id, 0))
+
+
+func cargo_capacity() -> int:
+	return CargoCatalog.capacity(shop_level(ShopCatalog.CARGO_RACK))
+
+
+func cargo_ground() -> int:
+	return _cargo_ground
+
+
+## Credits the hold's ground will pay at the incinerator (sell price upgrades included).
+func cargo_credits_pending() -> int:
+	return int(round(_cargo_credits * ShopCatalog.sell_mult(self)))
+
+
+func cargo_total() -> int:
+	var n := CargoCatalog.ground_units(_cargo_ground)
+	for k in _cargo.keys():
+		n += int(_cargo[k])
+	return n
+
+
+func cargo_free() -> int:
+	return maxi(cargo_capacity() - cargo_total(), 0)
+
+
+func cargo_count(id: String) -> int:
+	return int(_cargo.get(id, 0))
+
+
+func cargo_snapshot() -> Dictionary:
+	return _cargo.duplicate()
+
+
+## Load dug material into the hold. Returns how much fit; the rest spills onto the ground
+## (cargo_spilled) unless `spill` is false (a pickup being refused).
+func add_cargo(id: String, amount: int = 1, spill: bool = true) -> int:
+	if amount <= 0 or id == "":
+		return 0
+	var take := mini(amount, cargo_free())
+	if take > 0:
+		_cargo[id] = cargo_count(id) + take
+		discover_item(id)
+		cargo_changed.emit()
+		if not _loading_save:
+			item_gained.emit(id, take)
+	if take < amount and spill and not _loading_save:
+		cargo_overflow.emit(amount - take)
+		cargo_spilled.emit(id, amount - take, 0.0)
+	return take
+
+
+## The depot burns the hold down into stock. Returns the units moved.
+func deposit_cargo() -> int:
+	var moved := _cargo_ground
+	var credits := cargo_credits_pending()
+	last_deposit_credits = credits
+	_cargo_ground = 0
+	_cargo_credits = 0.0
+	if credits > 0:
+		add_item(ItemCatalog.CREDITS, credits)
+	for k in _cargo.keys():
+		var n := int(_cargo[k])
+		if n > 0:
+			add_item(str(k), n)
+			moved += n
+	if moved <= 0:
+		return 0
+	_cargo.clear()
+	cargo_changed.emit()
+	cargo_deposited.emit(moved, credits)
+	request_save("deposit", false)
+	return moved
+
+
+func clear_cargo() -> void:
+	_cargo.clear()
+	_cargo_ground = 0
+	_cargo_credits = 0.0
+	cargo_changed.emit()
+
+
+func set_depot_x(x: int) -> void:
+	depot_x = x
+	depot_changed.emit()
+
+
+func has_depot() -> bool:
+	return depot_x >= 0
+
+
+## Fodder blocks (dirt, stone, snow...) ride in the hold as ground; the incinerator turns them
+## into credits, more the deeper their layer. CargoCatalog.GROUND_PER_UNIT blocks share one
+## unit of hold; a full hold spills the block onto the ground.
+func load_fodder(atlas_x: int, cell: Vector2i) -> float:
+	var n := MoneyCatalog.block_value(self, atlas_x, cell)
+	if n <= 0.0:
+		return 0.0
+	if not add_ground(1, n):
+		if not _loading_save:
+			cargo_overflow.emit(1)
+			cargo_spilled.emit("ground", 1, n)
+		return 0.0
+	return n
+
+
+## Whether `blocks` more fodder blocks fit.
+func ground_fits(blocks: int = 1) -> bool:
+	return CargoCatalog.ground_units(_cargo_ground + blocks) - CargoCatalog.ground_units(_cargo_ground) <= cargo_free()
+
+
+func add_ground(blocks: int, credits: float) -> bool:
+	if blocks <= 0 or not ground_fits(blocks):
+		return false
+	_cargo_ground += blocks
+	_cargo_credits += credits
+	cargo_changed.emit()
+	return true
 
 
 func _mirror_legacy(id: String) -> void:
@@ -945,14 +1090,23 @@ func clear_run_inventory() -> void:
 	ration_buff_left = 0.0
 	flare_left = 0.0
 	buffs.clear()
+	_cargo.clear()
+	_cargo_ground = 0
+	_cargo_credits = 0.0
+	shop_levels = {}
+	depot_x = -1
+	shop_changed.emit()
 	hotbar_slots = HotbarCatalog.default_slots()
 	hotbar_selected = -1
 	hotbar_changed.emit()
+	cargo_changed.emit()
+	depot_changed.emit()
 	inventory_changed.emit()
 
 
 func dig_speed_multiplier() -> float:
 	var m: float = 1.0 + float(dig_level) * 0.35 + meta_dig_speed_bonus
+	m *= ShopCatalog.dig_speed_mult(self)
 	m *= maxf(0.3, 1.0 + RigModCatalog.stat(self, RigModCatalog.DIG_SPEED))
 	if ration_buff_left > 0.0:
 		m *= RATION_DIG_MULT
@@ -964,6 +1118,7 @@ func dig_speed_multiplier() -> float:
 
 func move_speed_multiplier() -> float:
 	var m: float = maxf(0.4, 1.0 + RigModCatalog.stat(self, RigModCatalog.MOVE_SPEED))
+	m *= ShopCatalog.move_speed_mult(self)
 	m *= LayerThreatCatalog.move_factor(active_threats)
 	if meta_void_affinity and current_surface_biome == SurfaceBiomeCatalog.VOIDSCAR:
 		m *= 1.08
@@ -1111,20 +1266,6 @@ func effective_bench_level() -> int:
 	return b
 
 
-func upgrade_cost() -> int:
-	return 5 + dig_level * 5
-
-
-func try_buy_dig_upgrade() -> bool:
-	## Legacy bench shortcut: ore-only tier bump (craft UI is preferred).
-	var cost := upgrade_cost()
-	if item_count(ItemCatalog.ORE) < cost:
-		return false
-	add_item(ItemCatalog.ORE, -cost)
-	dig_level += 1
-	return true
-
-
 func has_meta_permanent(perm_id: String) -> bool:
 	match perm_id:
 		PERM_START_PICKAXE:
@@ -1175,7 +1316,7 @@ func unlock_drone() -> void:
 
 func rebirth_options() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		{"id": PERM_START_PICKAXE, "name": "Start with Pickaxe", "desc": "Begin runs at tool tier 1"},
+		{"id": PERM_START_PICKAXE, "name": "Start with Drill Mk I", "desc": "Begin runs at drill tier 1"},
 		{"id": PERM_MINIMAP, "name": "Cartographer", "desc": "Minimap unlocked every run"},
 		{"id": PERM_DRONE, "name": "Drone Bay", "desc": "Dig drone every run"},
 		{"id": PERM_RESOURCES, "name": "Deeper Veins", "desc": "+1 resource tier (bigger map, rarer loot)"},
@@ -1430,6 +1571,11 @@ func _build_save_dict() -> Dictionary:
 			"day_phase": day_phase,
 			"hotbar_slots": Array(hotbar_slots),
 			"hotbar_selected": hotbar_selected,
+			"cargo": _cargo.duplicate(),
+			"cargo_ground": _cargo_ground,
+			"cargo_credits": _cargo_credits,
+			"shop_levels": shop_levels.duplicate(),
+			"depot_x": depot_x,
 		},
 	}
 	if _resume_player_pos_valid:
@@ -1658,6 +1804,24 @@ func _apply_run_save(run: Variant) -> void:
 			## Cut items (fish, kits, repair/smelter kits…) load as nothing.
 			if n != 0 and ItemCatalog.ALL.has(str(k)):
 				add_item(str(k), n)
+	var cg: Variant = r.get("cargo", {})
+	if typeof(cg) == TYPE_DICTIONARY:
+		for k in (cg as Dictionary).keys():
+			var cn: int = int((cg as Dictionary)[k])
+			if cn > 0 and ItemCatalog.ALL.has(str(k)):
+				_cargo[str(k)] = cn
+	_cargo_ground = maxi(int(r.get("cargo_ground", 0)), 0)
+	_cargo_credits = maxf(float(r.get("cargo_credits", 0.0)), 0.0)
+	shop_levels = {}
+	var sl: Variant = r.get("shop_levels", {})
+	if typeof(sl) == TYPE_DICTIONARY:
+		for k in (sl as Dictionary).keys():
+			if ShopCatalog.has_level_item(str(k)):
+				shop_levels[str(k)] = clampi(int((sl as Dictionary)[k]), 0, ShopCatalog.max_level(str(k)))
+	shop_changed.emit()
+	depot_x = int(r.get("depot_x", -1))
+	cargo_changed.emit()
+	depot_changed.emit()
 	dig_level = int(r.get("dig_level", meta_start_tool))
 	has_minimap = bool(r.get("has_minimap", meta_minimap))
 	has_drone = bool(r.get("has_drone", meta_drone))
@@ -1802,25 +1966,34 @@ func grant_dig_loot(atlas_x: int, ore_gained: int, cell_y: int = -1) -> void:
 		if cell_y >= 0:
 			ore_m *= HazardCatalog.ore_mult(HazardCatalog.depth_frac(cell_y, surface_y_tiles, world_height_tiles))
 		var scaled: int = maxi(1, int(round(float(ore_gained) * ore_m)))
-		add_ore(scaled)
+		_dig_gain(ItemCatalog.ORE, scaled)
+		if not _loading_save:
+			_credit_skill_ore(scaled)
 	if atlas_x == WorldTiles.SCAFFOLD:
 		add_item(ItemCatalog.SCAFFOLD, 1)
 		return ## Placed block: refund only, no biome drops
 	var tile_item := DigLootCatalog.tile_item(atlas_x)
 	if tile_item != "":
-		add_item(tile_item, 1)
+		_dig_gain(tile_item, 1)
 	if atlas_x == WorldTiles.VOID and meta_void_affinity and randf() < 0.25:
-		add_item(ItemCatalog.VOID_FRAGMENT, 1)
+		_dig_gain(ItemCatalog.VOID_FRAGMENT, 1)
 	for drop in DigLootCatalog.roll_bonus_drops(atlas_x):
-		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
+		_dig_gain(str(drop.get("id", "")), int(drop.get("amount", 0)))
 	## Soft/stone digs: unique + secondary mats from BiomeResourceCatalog.
 	var luck := RigModCatalog.stat(self, RigModCatalog.LOOT_LUCK)
 	## Starter surface veins: the biome's material.
 	for drop in SurfaceVeinCatalog.roll(atlas_x, current_surface_biome, luck):
-		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
+		_dig_gain(str(drop.get("id", "")), int(drop.get("amount", 0)))
 	for drop in DigLootCatalog.roll_biome_drops(current_surface_biome, atlas_x, luck):
-		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
+		_dig_gain(str(drop.get("id", "")), int(drop.get("amount", 0)))
 	## Block / layer / weather materials (MaterialDropCatalog).
 	var layer_id := WorldTiles.layer_id_for_cell_y(cell_y, surface_y_tiles) if cell_y >= 0 else ""
 	for drop in MaterialDropCatalog.roll(atlas_x, current_surface_biome, layer_id, current_weather, luck):
-		add_item(str(drop.get("id", "")), int(drop.get("amount", 0)))
+		_dig_gain(str(drop.get("id", "")), int(drop.get("amount", 0)))
+
+
+## Dug material goes to the cargo hold, not the stock. Credits and refunds skip it.
+func _dig_gain(id: String, amount: int) -> void:
+	if id == "" or amount <= 0:
+		return
+	add_cargo(id, amount)

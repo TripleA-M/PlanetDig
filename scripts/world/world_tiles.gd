@@ -45,6 +45,13 @@ const SCRAP_VEIN := 30
 const FROST_VEIN := 31
 const EMBER_VEIN := 32
 const FUSED_GLASS := 33 ## Storm bolt fused the ground: rare storm-event spawn.
+## Surface outcrops (SurfaceVeinCatalog): big ore rocks standing ON the ground. The rig walks
+## through them, and can aim at them and dig them. The four vein ids above are the older buried
+## form, kept so old saves still load.
+const ROCK_COPPER := 34
+const ROCK_SCRAP := 35
+const ROCK_FROST := 36
+const ROCK_EMBER := 37
 const HULL := MAGMA_ROCK ## Legacy alias (old hull / fused earth).
 
 const SAND_SOURCE_ID := 1
@@ -71,6 +78,10 @@ const SCRAP_VEIN_SOURCE_ID := 21
 const FROST_VEIN_SOURCE_ID := 22
 const EMBER_VEIN_SOURCE_ID := 23
 const FUSED_GLASS_SOURCE_ID := 24
+const ROCK_COPPER_SOURCE_ID := 25
+const ROCK_SCRAP_SOURCE_ID := 26
+const ROCK_FROST_SOURCE_ID := 27
+const ROCK_EMBER_SOURCE_ID := 28
 
 ## Legacy alias used by older dig sites.
 const ORE := MINERAL
@@ -88,6 +99,7 @@ static func is_biome_single(atlas_x: int) -> bool:
 		or atlas_x == MAGMA_SEAM
 		or atlas_x == SCAFFOLD
 		or (atlas_x >= RUIN_BRICK and atlas_x <= FUSED_GLASS)
+		or is_prop(atlas_x)
 	)
 
 
@@ -142,6 +154,14 @@ static func paint_source_id(atlas_x: int) -> int:
 			return EMBER_VEIN_SOURCE_ID
 		FUSED_GLASS:
 			return FUSED_GLASS_SOURCE_ID
+		ROCK_COPPER:
+			return ROCK_COPPER_SOURCE_ID
+		ROCK_SCRAP:
+			return ROCK_SCRAP_SOURCE_ID
+		ROCK_FROST:
+			return ROCK_FROST_SOURCE_ID
+		ROCK_EMBER:
+			return ROCK_EMBER_SOURCE_ID
 		_:
 			return SOURCE_ID
 
@@ -174,20 +194,21 @@ const EDGE_MASKS := 16
 ## inside the edge group for `edge_mask` (0 = no side open: the plain hand-made rows).
 static func paint_coords(atlas_x: int, cell: Vector2i, edge_mask: int = 0) -> Vector2i:
 	var h: int = cell.x * 73856093 ^ cell.y * 19349663
-	var m := 0 if atlas_x == LAKE else clampi(edge_mask, 0, EDGE_MASKS - 1)
+	var m := 0 if (atlas_x == LAKE or is_prop(atlas_x)) else clampi(edge_mask, 0, EDGE_MASKS - 1)
 	return Vector2i(paint_atlas(atlas_x), m * PAINT_VARIANTS + posmod(h, PAINT_VARIANTS))
 
 
 ## Which sides of a block border air (neighbour atlases up, right, down, left).
 static func edge_mask_from(up: int, right: int, down: int, left: int) -> int:
 	var m := 0
-	if up < 0:
+	## Outcrops sit on the ground without hiding its open edge.
+	if up < 0 or is_prop(up):
 		m |= EDGE_UP
-	if right < 0:
+	if right < 0 or is_prop(right):
 		m |= EDGE_RIGHT
-	if down < 0:
+	if down < 0 or is_prop(down):
 		m |= EDGE_DOWN
-	if left < 0:
+	if left < 0 or is_prop(left):
 		m |= EDGE_LEFT
 	return m
 
@@ -198,7 +219,12 @@ static func is_loose(atlas_x: int) -> bool:
 
 
 static func is_solid(atlas_x: int) -> bool:
-	return atlas_x >= 0 and atlas_x != LAKE
+	return atlas_x >= 0 and atlas_x != LAKE and not is_prop(atlas_x)
+
+
+## Pass-through scenery that can still be selected and dug (surface outcrops).
+static func is_prop(atlas_x: int) -> bool:
+	return atlas_x >= ROCK_COPPER and atlas_x <= ROCK_EMBER
 
 
 static func is_magma_rock(atlas_x: int) -> bool:
@@ -238,18 +264,18 @@ static func dig_hardness(atlas_x: int) -> int:
 	match atlas_x:
 		DIRT, GRASS, SAND, SNOW, ASH, MUD, VOID_SOIL, TOXIC_ROCK, ARTIFACT, MINERAL, SCAFFOLD, RELIC_CACHE:
 			return 0 ## Hands can break soft ground / surface loot
-		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, FUSED_GLASS:
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, FUSED_GLASS, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER:
 			return 0 ## Starter veins: hands can mine them
 		SANDSTONE, PRISM_CRUST:
 			return 0 ## Biome topsoil (dirt-equivalent ground)
 		STONE, ICE, IRON_ROCK, RUIN_BRICK, FOSSIL, METEORITE:
-			return 1 ## Pickaxe (topsoil ICE is softened per cell, see cell_dig_hardness)
+			return 1 ## Drill Mk I (topsoil ICE is softened per cell, see cell_dig_hardness)
 		DEEP_STONE, SCRAP_SEAM, MAGMA_SEAM:
-			return 2 ## Drill
+			return 2 ## Drill Mk II
 		CRYSTAL, DIAMOND:
-			return 3 ## Plasma bit
+			return 3 ## Plasma drill
 		VOID:
-			return 5 ## Singularity Drill
+			return 5 ## Singularity drill
 		LAKE, MAGMA_ROCK, VAULT_SEAL:
 			return 99 ## Not diggable (vault seals open with a Vault Key)
 		_:
@@ -281,7 +307,7 @@ static func dig_hp(atlas_x: int) -> int:
 			return 7
 		METEORITE:
 			return 9
-		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN:
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER:
 			return 5
 		FUSED_GLASS:
 			return 4
@@ -329,17 +355,17 @@ static func is_topsoil_cell(cell: Vector2i) -> bool:
 static func tool_tier_name(tier: int) -> String:
 	match tier:
 		0:
-			return "Hands"
+			return "Stub Drill"
 		1:
-			return "Pickaxe"
+			return "Drill Mk I"
 		2:
-			return "Drill"
+			return "Drill Mk II"
 		3:
-			return "Plasma"
+			return "Plasma Drill"
 		4:
-			return "Resonance"
+			return "Resonance Drill"
 		5:
-			return "Singularity"
+			return "Singularity Drill"
 		_:
 			return "Tool+%d" % (tier - 3)
 
@@ -354,7 +380,7 @@ static func ore_yield(atlas_x: int) -> int:
 			return 1
 		METEORITE:
 			return 3
-		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN:
+		COPPER_VEIN, SCRAP_VEIN, FROST_VEIN, EMBER_VEIN, ROCK_COPPER, ROCK_SCRAP, ROCK_FROST, ROCK_EMBER:
 			return 3
 		CRYSTAL, DIAMOND:
 			return 1
@@ -412,13 +438,13 @@ static func debris_color(atlas_x: int) -> Color:
 			return Color(0.42, 0.3, 0.66)
 		METEORITE:
 			return Color(0.95, 0.45, 0.15)
-		COPPER_VEIN:
+		COPPER_VEIN, ROCK_COPPER:
 			return Color(0.85, 0.5, 0.25)
-		SCRAP_VEIN:
+		SCRAP_VEIN, ROCK_SCRAP:
 			return Color(0.6, 0.62, 0.68)
-		FROST_VEIN:
+		FROST_VEIN, ROCK_FROST:
 			return Color(0.65, 0.85, 0.95)
-		EMBER_VEIN:
+		EMBER_VEIN, ROCK_EMBER:
 			return Color(0.95, 0.5, 0.15)
 		FUSED_GLASS:
 			return Color(0.55, 0.9, 1.0)

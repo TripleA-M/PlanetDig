@@ -33,6 +33,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if ek.keycode != KEY_B:
 		return
+	var st := GameStateStore.get_state()
+	if st != null and st.at_surface:
+		return ## On the surface B belongs to the incinerator (DepotSystem).
 	if try_blast():
 		get_viewport().set_input_as_handled()
 

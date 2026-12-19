@@ -35,6 +35,7 @@ var _preview_desc: Label
 var _preview_mats: RichTextLabel
 var _mats_hdr: Control
 var _craft_btn: Button
+var _cargo_line: Label
 var _pending_id: String = "" ## recipe waiting for the confirming press
 var _upgrade_row: HBoxContainer
 var _craft_tab: String = Crafting.TAB_ALL
@@ -53,6 +54,7 @@ func _ready() -> void:
 		state.inventory_changed.connect(_on_inventory_changed)
 		state.dig_level_changed.connect(func(_l): _refresh())
 		state.unlocks_changed.connect(_refresh)
+		state.cargo_changed.connect(_refresh)
 		state.crafted.connect(_on_crafted_signal)
 		state.item_discovered.connect(_on_item_discovered)
 		_snapshot_counts(state)
@@ -220,6 +222,10 @@ func _build_inventory_column() -> Control:
 	col.add_theme_constant_override("separation", DigTokens.SPACE_SM)
 
 	col.add_child(DigMenuChrome.category_header("BAG"))
+	## Dug material waits in the hold; only the incinerator moves it into the bag.
+	_cargo_line = DigMenuChrome.muted_caption("")
+	_cargo_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_cargo_line)
 
 	_inv_tabs = HBoxContainer.new()
 	_inv_tabs.add_theme_constant_override("separation", DigTokens.SPACE_XS)
@@ -639,11 +645,27 @@ func _try_craft(recipe_id: String) -> void:
 		_focus_craft(recipe_id)
 
 
+func _refresh_cargo_line(state: GameStateStore) -> void:
+	if _cargo_line == null:
+		return
+	var bits: PackedStringArray = []
+	var snap := state.cargo_snapshot()
+	if state.cargo_ground() > 0:
+		bits.append("%d ground" % state.cargo_ground())
+	for k in snap.keys():
+		bits.append("%d %s" % [int(snap[k]), ItemCatalog.display_name(str(k)).to_lower()])
+	var line := CargoCatalog.readout(state.cargo_total(), state.cargo_capacity())
+	line += (": " + ", ".join(bits)) if not bits.is_empty() else ": empty"
+	line += ". Incinerate (B, surface) to stock it."
+	_cargo_line.text = line
+
+
 func _refresh() -> void:
 	var state := GameStateStore.get_state()
 	if state == null or _grid == null:
 		return
 	_refresh_grid()
+	_refresh_cargo_line(state)
 	_refresh_recipes()
 	_refresh_preview()
 	_refresh_upgrade_path()
@@ -887,7 +909,7 @@ func _refresh_preview() -> void:
 		_craft_btn.text = "Confirm craft" if _pending_id == _selected_recipe_id else "Craft"
 	elif reason == "Owned":
 		_craft_btn.text = "Owned"
-	elif reason == "Locked" or reason.begins_with("Need"):
+	elif reason == "Locked" or reason.begins_with("Need") or reason == "Surface only":
 		_craft_btn.text = reason
 	else:
 		_craft_btn.text = "Missing materials"

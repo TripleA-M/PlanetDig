@@ -11,9 +11,13 @@ const STEPS := [
 	["RUN DIAGNOSTIC: LEGS.", ["move_left", "move_right"], "move", 48.0],
 	["RUN DIAGNOSTIC: JUMP SYSTEM.", ["jump"], "jump", 1.0],
 	["RUN DIAGNOSTIC: DRILL. BREAK GROUND.", ["action", "cursor_left", "cursor_down", "cursor_right"], "dig", 3.0],
+	["CARGO HOLD IS LIMITED. FILL IT.", ["action"], "load", 6.0],
 	["SALVAGE IS FUEL. CHECK CARGO.", ["inventory"], "cargo", 1.0],
+	["RETURN TO SURFACE.", [], "surface", 1.0],
+	["BUILD INCINERATOR HERE.", ["depot"], "build", 1.0],
+	["FEED INCINERATOR. CARGO BECOMES STOCK AND CREDITS.", ["depot"], "deposit", 1.0],
 ]
-const LAST_LINE := "DIGGING MAY PROVIDE BETTER MATERIALS."
+const LAST_LINE := "FABRICATE ON SURFACE ONLY. CREDITS BUY UPGRADES AT HOWTODIG."
 const LAST_SEC := 6.0
 ## Beat between a finished diagnostic and the next one.
 const STEP_GAP_SEC := 0.6
@@ -39,6 +43,7 @@ var _waking := false
 var _need := 0.0
 var _done := 0.0
 var _last_x := 0.0
+var _deposited := false
 
 
 func _ready() -> void:
@@ -141,6 +146,10 @@ func run_steps(dig: DigSystem) -> void:
 	TipCatalog.mark_seen("inventory")
 	if dig != null and not dig.dug.is_connected(_on_dug):
 		dig.dug.connect(_on_dug)
+	var gs := GameStateStore.get_state()
+	if gs != null and not gs.cargo_deposited.is_connected(_on_deposited):
+		gs.cargo_deposited.connect(_on_deposited)
+	_deposited = false
 	for step in STEPS:
 		await _wait(STEP_GAP_SEC)
 		if run != _run:
@@ -157,10 +166,10 @@ func run_steps(dig: DigSystem) -> void:
 		_goal = ""
 		_bubble.visible = false
 		Sfx.play("ui_confirm")
-	## Let the player close the cargo screen before the last thought.
-	var inventory := get_tree().get_first_node_in_group("inventory_ui")
-	while run == _run and (get_tree().paused or (inventory != null and inventory.call("is_open"))):
-		await get_tree().process_frame
+		## Let the player close the cargo screen before the next thought.
+		var inventory := get_tree().get_first_node_in_group("inventory_ui")
+		while run == _run and (get_tree().paused or (inventory != null and inventory.call("is_open"))):
+			await get_tree().process_frame
 	await _wait(STEP_GAP_SEC)
 	if run != _run:
 		return
@@ -194,8 +203,26 @@ func _on_dug(_cell: Vector2i, _ore: int, _atlas: int) -> void:
 		_count.text = "%d / %d" % [mini(int(_done), int(_need)), int(_need)]
 
 
+func _on_deposited(_units: int, _credits: int) -> void:
+	_deposited = true
+
+
 func _track_goal() -> void:
+	var gs := GameStateStore.get_state()
 	match _goal:
+		"load":
+			if gs != null:
+				_done = float(gs.cargo_total())
+				_count.text = "%d / %d" % [mini(int(_done), int(_need)), int(_need)]
+		"surface":
+			if gs != null and gs.at_surface:
+				_done = _need
+		"build":
+			if gs != null and gs.has_depot():
+				_done = _need
+		"deposit":
+			if _deposited:
+				_done = _need
 		"move":
 			var x := _anchor.global_position.x
 			## Ignore the jump when the looping world wraps.
@@ -268,7 +295,7 @@ func _show_page(text: String, actions: Array) -> void:
 			row.add_child(DigMenuChrome.keycap(str(action)))
 		_box.add_child(row)
 	_count = Label.new()
-	_count.visible = _goal == "dig"
+	_count.visible = _goal == "dig" or _goal == "load"
 	_count.text = "0 / %d" % int(_need)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count.add_theme_font_size_override("font_size", 16)

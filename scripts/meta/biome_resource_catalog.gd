@@ -5,6 +5,8 @@ class_name BiomeResourceCatalog
 
 ## Chance to grant SurfaceBiomeCatalog.unique_resource on eligible soft tiles.
 const UNIQUE_CHANCE := 0.10
+## Global brake on every soft-tile bonus drop (unique, secondary, material). Rare means rare.
+const RARE_SCALE := 0.25
 
 
 static func is_mat_tile(atlas_x: int) -> bool:
@@ -81,10 +83,10 @@ static func roll_soft_drops(biome_id: String, atlas_x: int, luck: float = 0.0) -
 		return out
 	var uniq := SurfaceBiomeCatalog.unique_resource(biome_id)
 	var mult := 1.0 + maxf(luck, 0.0)
-	if uniq != "" and uniq != ItemCatalog.VOID_FRAGMENT and randf() < UNIQUE_CHANCE * mult:
+	if uniq != "" and uniq != ItemCatalog.VOID_FRAGMENT and randf() < UNIQUE_CHANCE * RARE_SCALE * mult:
 		out.append({"id": uniq, "amount": 1})
 	for e in secondary_entries(biome_id):
-		var chance := float(e.get("chance", 0.0)) * mult
+		var chance := float(e.get("chance", 0.0)) * RARE_SCALE * mult
 		if chance <= 0.0 or randf() >= chance:
 			continue
 		var id := str(e.get("id", "")).strip_edges()

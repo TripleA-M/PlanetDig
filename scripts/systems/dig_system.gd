@@ -27,6 +27,7 @@ var highlight_valid: bool = false
 var last_aim_dir: Vector2i = Vector2i.ZERO
 var last_dig_destroyed: bool = false
 var _cell_hp: Dictionary = {}
+var _spill_at: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -37,6 +38,13 @@ func _ready() -> void:
 	var state := GameStateStore.get_state()
 	if state != null and not state.world_regenerated.is_connected(_on_world_regenerated):
 		state.world_regenerated.connect(_on_world_regenerated)
+	if state != null:
+		state.cargo_spilled.connect(_on_cargo_spilled)
+
+
+## A full hold drops what the last dig yielded where the block was.
+func _on_cargo_spilled(id: String, amount: int, credits: float) -> void:
+	DroppedLoot.spawn(self, _spill_at, id, amount, credits)
 
 
 func _on_world_regenerated(_info: Dictionary) -> void:
@@ -113,7 +121,10 @@ func is_diggable_cell(cell: Vector2i) -> bool:
 		return false
 	if WorldTiles.is_lake(atlas_x) or WorldTiles.is_hull(atlas_x):
 		return false
-	return WorldTiles.is_solid(atlas_x)
+	## Bottom row is bedrock: digging it would open the void under the world.
+	if cell.y >= g.height - 1:
+		return false
+	return WorldTiles.is_solid(atlas_x) or WorldTiles.is_prop(atlas_x)
 
 
 func get_cell_max_hp(cell: Vector2i) -> int:
@@ -243,6 +254,8 @@ func try_dig_cell(cell: Vector2i) -> bool:
 		return false
 	if WorldTiles.is_lake(atlas_x) or WorldTiles.is_hull(atlas_x):
 		return false
+	if cell.y >= g.height - 1:
+		return false
 	var hardness := WorldTiles.cell_dig_hardness(atlas_x, cell)
 	if state.dig_power() < hardness:
 		dig_blocked.emit(state.wrap_cell(cell), atlas_x, hardness)
@@ -267,6 +280,8 @@ func try_dig_cell(cell: Vector2i) -> bool:
 	g.dig_out(cell)
 	if _layer != null:
 		_layer.erase_cell(cell)
+	_spill_at = cell_world_center(cell)
+	state.load_fodder(atlas_x, cell)
 	state.grant_dig_loot(atlas_x, gained, cell.y)
 	## Persist dig holes into world_changes so Continue can skip full regen.
 	state.request_save("dig", false)

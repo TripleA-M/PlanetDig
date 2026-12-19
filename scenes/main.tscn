@@ -26,6 +26,8 @@
 [ext_resource type="Script" uid="uid://bukho0wec5bh7" path="res://scripts/systems/biome_tracker.gd" id="37_biome_haz"]
 [ext_resource type="Script" uid="uid://434gu1ia51w1" path="res://scripts/systems/layer_threat_system.gd" id="38_threat"]
 [ext_resource type="Script" uid="uid://beqi672ent7am" path="res://scripts/systems/blast_system.gd" id="40_blast"]
+[ext_resource type="Script" path="res://scripts/systems/depot_system.gd" id="80_depot"]
+[ext_resource type="Script" path="res://scripts/ui/shop_panel.gd" id="81_shop"]
 [ext_resource type="Script" uid="uid://bcumdnc0lln2p" path="res://scripts/ui/tip_toast.gd" id="40_tips"]
 [ext_resource type="Script" uid="uid://bofrbvyuxhj6v" path="res://scripts/systems/sfx_director.gd" id="43_cjqg0"]
 [ext_resource type="Script" uid="uid://ypcsppouqqme" path="res://scripts/systems/weather_system.gd" id="43_weather"]
@@ -120,6 +122,12 @@ script = ExtResource("60_fall")
 
 [node name="LineDigSystem" type="Node" parent="." unique_id=1092541956]
 script = ExtResource("46_line")
+
+[node name="DepotSystem" type="Node2D" parent="."]
+script = ExtResource("80_depot")
+
+[node name="ShopPanel" type="CanvasLayer" parent="."]
+script = ExtResource("81_shop")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=298718227]
 physics_interpolation_mode = 1

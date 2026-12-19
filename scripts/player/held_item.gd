@@ -45,10 +45,8 @@ func _sync_item() -> void:
 		## Only show when the stack is non-empty.
 		if id != "" and state.item_count(id) <= 0:
 			id = ""
-	## Bare hands are already on the sprite; a built tool shows when nothing else is held.
+	## The drill hand is already on the sprite; only a held item is drawn on top of it.
 	var tool_level := 0
-	if state != null and id == "":
-		tool_level = state.dig_level
 	var key := id if id != "" else ("tool_%d" % tool_level if tool_level > 0 else "")
 	if key != _shown_item_id:
 		_shown_item_id = key

@@ -87,10 +87,27 @@ func _brighten_editor_lit() -> void:
 	lit.set("color", Color(0.45, 0.48, 0.55, 1.0))
 
 
+var _last_player_chunk := Vector2i(-99999, -99999)
+
+
 func _physics_process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 	_stream_visible()
+	_stream_under_player()
+
+
+## Keep collision built around the body even if the camera lags (fast falls).
+func _stream_under_player() -> void:
+	var player := get_node_or_null(player_path) as CharacterBody2D
+	if player == null or grid == null or grid.width <= 0:
+		return
+	var tile: float = float(GameStateStore.TILE_SIZE)
+	var ch := Vector2i(int(floor(player.global_position.x / tile / 16.0)), int(floor(player.global_position.y / tile / 16.0)))
+	if ch == _last_player_chunk:
+		return
+	_last_player_chunk = ch
+	_stream_around_world_pos(player.global_position, 24)
 
 
 func get_ground() -> TileMapLayer:

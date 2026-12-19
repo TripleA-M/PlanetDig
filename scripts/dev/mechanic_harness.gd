@@ -110,7 +110,7 @@ func snapshot() -> Dictionary:
 		"dig_level": state.dig_level,
 		"dig_power": state.dig_power(),
 		"dig_speed": state.dig_speed_multiplier(),
-		"upgrade_cost": state.upgrade_cost(),
+		"cargo": state.cargo_total(),
 		"player": {"x": pos.x, "y": pos.y},
 		"on_floor": _player.is_on_floor() if _player else false,
 		"band": int(band),
@@ -463,12 +463,12 @@ func check_world_tiles_hardness() -> Dictionary:
 
 
 func check_dig_dirt() -> Dictionary:
-	var cell := _find_tile(WorldTiles.DIRT)
+	var cell := _find_soft_tile()
 	if cell.x < 0:
 		return {"ok": false, "detail": "no dirt cell"}
 	var state := GameStateStore.get_state()
 	var prev := state.dig_level
-	state.dig_level = 0 ## Hands
+	state.dig_level = 0 ## Stub drill
 	var ok := _dig.dig_until_destroyed(cell)
 	state.dig_level = prev
 	return {"ok": ok, "detail": "dirt at %s" % str(cell)}
@@ -480,10 +480,10 @@ func check_dig_stone_gated() -> Dictionary:
 		return {"ok": false, "detail": "no stone cell"}
 	var state := GameStateStore.get_state()
 	var prev := state.dig_level
-	state.dig_level = 0 ## Hands cannot break rock
+	state.dig_level = 0 ## Stub drill cannot break rock
 	_dig._cooldown_left = 0.0
 	var blocked := not _dig.try_dig_cell(cell)
-	state.dig_level = 1 ## Pickaxe
+	state.dig_level = 1 ## Drill Mk I
 	var dug := _dig.dig_until_destroyed(cell)
 	state.dig_level = prev
 	return {"ok": blocked and dug, "detail": "blocked=%s dug=%s" % [blocked, dug]}
@@ -555,34 +555,40 @@ func check_artifact_yield() -> Dictionary:
 			return {"ok": true, "detail": "no ore left in view"}
 		var state_m := GameStateStore.get_state()
 		var prev_lv_m := state_m.dig_level
-		var before_m := state_m.ore
+		var before_m := state_m.cargo_count(ItemCatalog.ORE)
 		state_m.dig_level = 0
 		var dug_m := _dig.dig_until_destroyed(cell)
-		var gained_m := state_m.ore - before_m
+		var gained_m := state_m.cargo_count(ItemCatalog.ORE) - before_m
 		state_m.dig_level = prev_lv_m
 		return {"ok": dug_m and gained_m == 2, "detail": "mineral gained=%d" % gained_m}
 	var state := GameStateStore.get_state()
 	var prev_lv := state.dig_level
-	var before := state.ore
-	state.dig_level = 0 ## Hands
+	var before := state.cargo_count(ItemCatalog.ORE)
+	state.dig_level = 0 ## Stub drill
 	var dug := _dig.dig_until_destroyed(cell)
-	var gained := state.ore - before
+	var gained := state.cargo_count(ItemCatalog.ORE) - before
 	state.dig_level = prev_lv
 	return {"ok": dug and gained == 3, "detail": "gained=%d" % gained}
 
 
 func check_upgrade_spend() -> Dictionary:
 	var state := GameStateStore.get_state()
-	var prev_ore := state.ore
+	## HowToDig: the next drill costs credits and stock.
 	var prev_lv := state.dig_level
-	state.ore = 100
+	var prev_inv := state.inventory_snapshot()
 	state.dig_level = 0
-	var cost := state.upgrade_cost()
-	var ok := state.try_buy_dig_upgrade()
-	var spent := ok and state.dig_level == 1 and state.ore == 100 - cost
-	state.ore = prev_ore
+	state.add_item(ItemCatalog.CREDITS, 500)
+	state.add_item(ItemCatalog.ORE, 20)
+	state.add_item(ItemCatalog.SCRAP, 5)
+	var credits_before := state.item_count(ItemCatalog.CREDITS)
+	var bought := ShopCatalog.buy(state, "drill_1")
+	var spent := bought and state.dig_level == 1 and state.item_count(ItemCatalog.CREDITS) < credits_before
 	state.dig_level = prev_lv
-	return {"ok": spent, "detail": "cost=%d" % cost}
+	state.clear_run_inventory()
+	for id in prev_inv.keys():
+		if int(prev_inv[id]) > 0:
+			state.add_item(str(id), int(prev_inv[id]))
+	return {"ok": spent, "detail": "bought=%s" % bought}
 
 
 func check_horizontal_wrap() -> Dictionary:
@@ -607,9 +613,7 @@ func check_mouse_dig_target() -> Dictionary:
 	## Dig aim: nearest diggable to the right of the player.
 	if _player == null or _dig == null:
 		return {"ok": false, "detail": "missing nodes"}
-	var cell := _find_tile(WorldTiles.DIRT)
-	if cell.x < 0:
-		cell = _find_tile(WorldTiles.GRASS)
+	var cell := _find_soft_tile()
 	if cell.x < 0:
 		return {"ok": false, "detail": "no soft tile"}
 	var center := _dig.cell_world_center(cell)
@@ -915,8 +919,10 @@ func check_inventory_craft() -> Dictionary:
 	state.has_minimap = false
 	state.add_item(ItemCatalog.ORE, 40)
 	state.add_item(ItemCatalog.SCRAP, 10)
+	state.add_item(ItemCatalog.CREDITS, 100)
 	state.add_item(ItemCatalog.ARTIFACT, 1)
-	var pick := Crafting.try_craft(state, "pickaxe")
+	var pick := {"ok": ShopCatalog.buy(state, "drill_1")}
+	state.at_surface = true ## the harness crafts wherever it stands
 	var mmap := Crafting.try_craft(state, "minimap")
 	var ok: bool = (
 		bool(pick.get("ok", false))
@@ -941,6 +947,7 @@ func check_flare_hotbar_vision() -> Dictionary:
 	state.flare_left = 0.0
 	state.add_item(ItemCatalog.ORE, 6)
 	state.add_item(ItemCatalog.SCRAP, 2)
+	state.at_surface = true ## the harness crafts wherever it stands
 	var craft := Crafting.try_craft(state, "craft_flare")
 	var stocked := bool(craft.get("ok", false)) and state.item_count(ItemCatalog.FLARE) >= 1
 	var no_auto := state.flare_left <= 0.0
@@ -1012,11 +1019,7 @@ func check_rebirth_meta() -> Dictionary:
 	state.regrant_unlock_bootstraps()
 	var void_boot := state.item_count(ItemCatalog.VOID_FRAGMENT) >= 3
 	var expected_tier := mini(before_tier + 1, 3)
-	var plasma_locked := false
-	for r in Crafting.recipes():
-		if str(r.get("id", "")) == "plasma":
-			plasma_locked = str(r.get("need_unlock", "")) == WorldUnlockCatalog.CRYSTAL_STRATA
-			break
+	var plasma_locked := str(ShopCatalog.drill_def(3).get("need_unlock", "")) == WorldUnlockCatalog.CRYSTAL_STRATA
 	var stack_ok := (
 		StrataLayerCatalog.is_pool(strata1)
 		and StrataLayerCatalog.is_pool(strata2)
@@ -1168,6 +1171,7 @@ func check_blast_dig() -> Dictionary:
 		state.unlocked_features = PackedStringArray(arr)
 	state.add_item(ItemCatalog.ORE, 8)
 	state.add_item(ItemCatalog.SCRAP, 4)
+	state.at_surface = true ## the harness crafts wherever it stands
 	var craft := Crafting.try_craft(state, "blast_charge")
 	var craft_ok := bool(craft.get("ok", false)) and state.item_count(ItemCatalog.BLAST_CHARGE) >= 1
 	var cell := _find_tile(WorldTiles.DIRT)
@@ -1239,7 +1243,8 @@ func check_void_meta() -> Dictionary:
 	state.add_item(ItemCatalog.CRYSTAL, 6)
 	state.add_item(ItemCatalog.MINERAL, 12)
 	state.add_item(ItemCatalog.ORE, 50)
-	var craft := Crafting.try_craft(state, "singularity")
+	state.add_item(ItemCatalog.CREDITS, 4000)
+	var craft := {"ok": ShopCatalog.buy(state, "drill_5")}
 	var sing_ok := bool(craft.get("ok", false)) and state.dig_level >= 5
 	## Voidscar in pool when unlocked.
 	_grant_unlock(state, WorldUnlockCatalog.BIOME_VOIDSCAR)
@@ -1425,6 +1430,7 @@ func check_rig_items_craft() -> Dictionary:
 	state.add_item(ItemCatalog.ORE, 20)
 	state.add_item(ItemCatalog.SCRAP, 10)
 	state.add_item(ItemCatalog.MINERAL, 2)
+	state.at_surface = true ## the harness crafts wherever it stands
 	var sc := Crafting.try_craft(state, "scaffold")
 	var rb := Crafting.try_craft(state, "recall_beacon")
 	var ok := (
@@ -1521,6 +1527,17 @@ func _find_tile(atlas_x: int) -> Vector2i:
 	if _world != null and _world.has_method("ensure_visible"):
 		_world.call("ensure_visible", virtual_cell)
 	return virtual_cell
+
+
+## Any hand-diggable ground tile. Biome worlds swap dirt for sand, snow, ash, mud or void soil.
+func _find_soft_tile() -> Vector2i:
+	for atlas in [WorldTiles.DIRT, WorldTiles.GRASS, WorldTiles.SAND, WorldTiles.SNOW,
+			WorldTiles.ASH, WorldTiles.MUD, WorldTiles.VOID_SOIL, WorldTiles.SANDSTONE,
+			WorldTiles.PRISM_CRUST]:
+		var cell := _find_tile(atlas)
+		if cell.x >= 0:
+			return cell
+	return Vector2i(-1, -1)
 
 
 func _band_world_y(band: int) -> float:

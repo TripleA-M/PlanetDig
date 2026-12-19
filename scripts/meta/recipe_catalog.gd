@@ -3,7 +3,7 @@ class_name RecipeCatalog
 ## Every craft recipe (data only). Crafting owns the rules (gating, discovery, costs, effects).
 ## Recipe keys:
 ##   id, name, desc, costs {item: n}, effect, tab (optional; Crafting.recipe_tab picks a default)
-##   effect "tool" (tool_level, need_tool), "give_item" (item, amount, max_owned),
+##   need_tool (dig tier), effect "give_item" (item, amount, max_owned),
 ##   "make" / "smelt" (gives {item: n}), "minimap", "drone", "bench_upgrade",
 ##   "ration" / "flare" / "resonance_charge" / "blast_charge" / "line_charge" (one of that item)
 ##   need_unlock: WorldUnlockCatalog id     cost_growth: extra cost fraction per owned stack
@@ -40,58 +40,6 @@ static func _build() -> Array[Dictionary]:
 
 static func _tools() -> Array[Dictionary]:
 	return [
-		{
-			"id": "pickaxe",
-			"name": "Pickaxe",
-			"desc": "Tool tier 1. Breaks rock.",
-			"costs": {ItemCatalog.ORE: 8, ItemCatalog.SCRAP: 2},
-			"effect": "tool",
-			"tool_level": 1,
-		},
-		{
-			"id": "drill",
-			"name": "Drill",
-			"desc": "Tool tier 2. Deep stone.",
-			"costs": {ItemCatalog.ORE: 18, ItemCatalog.MINERAL: 4, ItemCatalog.SCRAP: 3},
-			"effect": "tool",
-			"tool_level": 2,
-			"need_tool": 1,
-		},
-		{
-			"id": "plasma",
-			"name": "Plasma Bit",
-			"desc": "Tool tier 3. Crystal. Needs Crystal Strata.",
-			"costs": {ItemCatalog.ORE: 30, ItemCatalog.CRYSTAL: 4, ItemCatalog.MINERAL: 6},
-			"effect": "tool",
-			"tool_level": 3,
-			"need_tool": 2,
-			"need_unlock": WorldUnlockCatalog.CRYSTAL_STRATA,
-		},
-		{
-			"id": "resonance",
-			"name": "Resonance Bit",
-			"desc": "Tool tier 4. Deep power. Needs Crystal Strata.",
-			"costs": {ItemCatalog.CRYSTAL: 8, ItemCatalog.MINERAL: 10, ItemCatalog.ORE: 40},
-			"effect": "tool",
-			"tool_level": 4,
-			"need_tool": 3,
-			"need_unlock": WorldUnlockCatalog.CRYSTAL_STRATA,
-		},
-		{
-			"id": "singularity",
-			"name": "Singularity Drill",
-			"desc": "Tool tier 5. Cuts the Void Stratum.",
-			"costs": {
-				ItemCatalog.VOID_FRAGMENT: 3,
-				ItemCatalog.CRYSTAL: 6,
-				ItemCatalog.MINERAL: 12,
-				ItemCatalog.ORE: 50,
-			},
-			"effect": "tool",
-			"tool_level": 5,
-			"need_tool": 4,
-			"need_unlock": WorldUnlockCatalog.VOID_STRATUM,
-		},
 		{
 			"id": "blast_charge",
 			"name": "Blast Charge",

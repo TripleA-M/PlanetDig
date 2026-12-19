@@ -315,7 +315,7 @@ func _perm_status_suffix(state: Node, id: String) -> String:
 func _owned_summary(state: Node) -> String:
 	var bits: PackedStringArray = []
 	if state.meta_start_tool >= 1:
-		bits.append("Pickaxe start")
+		bits.append("Drill Mk I start")
 	if state.meta_minimap:
 		bits.append("Cartographer")
 	if state.meta_drone:

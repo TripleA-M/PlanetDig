@@ -16,13 +16,13 @@ ss2d/version="3.3.2"
 [application]
 
 config/name="GoDigHelpYourRig"
-config/name.macos="Planet Dig"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/show_image=false
 config/icon="res://art/app/icon.png"
 boot_splash+/general/run_in_editor_playtest=false
 boot_splash+/timing/minimum_display_time_seconds=0.1
+config/name.macos="Planet Dig"
 
 [autoload]
 
@@ -175,6 +175,48 @@ ui_colorpicker_delete_preset={
 "meta_pressed": false,
 "pressed": false,
 "keycode": 4194312,
+"physical_keycode": 0,
+"key_label": 0,
+"unicode": 0,
+"location": 0,
+"echo": false,
+"script": null
+)]
+}
+depot={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"pressed": false,
+"keycode": 66,
+"physical_keycode": 0,
+"key_label": 0,
+"unicode": 0,
+"location": 0,
+"echo": false,
+"script": null
+)]
+}
+shop={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"pressed": false,
+"keycode": 89,
 "physical_keycode": 0,
 "key_label": 0,
 "unicode": 0,

@@ -6,6 +6,8 @@ class_name ItemCatalog
 ## or a recipe that turns it into something useful (tests/verify_items.gd checks this).
 
 const ORE := "ore"
+## Money: fodder blocks pay it as they break (MoneyCatalog); spent on drills and rig upgrades.
+const CREDITS := "credits"
 const SCRAP := "scrap"
 const MINERAL := "mineral"
 const ARTIFACT := "artifact"
@@ -99,6 +101,7 @@ const CATEGORY_LABELS := {
 
 ## Bag order.
 const ALL: Array[String] = [
+	CREDITS,
 	ORE,
 	SCRAP,
 	MINERAL,
@@ -166,6 +169,7 @@ const ALL: Array[String] = [
 
 ## id -> [display name, bag category, rig readout].
 const DEFS := {
+	CREDITS: ["Credits", CAT_RESOURCES, "Ground sold as it breaks. Deeper pays more. Buys drills and racks."],
 	ORE: ["Ore", CAT_RESOURCES, "Raw ore. Base input for most fabrication."],
 	SCRAP: ["Scrap", CAT_RESOURCES, "Hull debris. Salvage for parts."],
 	MINERAL: ["Mineral", CAT_RESOURCES, "Refined mineral. Structural input."],
@@ -234,6 +238,7 @@ const DEFS := {
 ## Items whose use lives in a system (hotbar, keys, threat counters, core) rather than a
 ## data catalog. ConsumableCatalog and RigModCatalog items count as used too.
 const SYSTEM_USE: Array[String] = [
+	CREDITS, ## Spent at HowToDig (ShopCatalog).
 	VAULT_KEY,
 	RATION,
 	FLARE,
@@ -272,7 +277,7 @@ static func has_direct_use(id: String) -> bool:
 
 ## Recipe-discovery rarity: 0 ore / scrap, 1 mineral and basic crafts, 2 parts, 3 the rest.
 static func rarity(id: String) -> int:
-	if id == ORE or id == SCRAP:
+	if id == ORE or id == SCRAP or id == CREDITS:
 		return 0
 	if id == MINERAL or id == FLARE or id == RATION:
 		return 1

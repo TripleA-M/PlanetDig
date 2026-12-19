@@ -1,7 +1,8 @@
 extends Object
 class_name VeinPlanner
-## World creation: stamps SurfaceVeinCatalog starter veins into the surface (as world changes,
-## so a mined vein stays mined). A few always sit near the crash site.
+## World creation: stamps SurfaceVeinCatalog outcrops onto the ground (as world changes, so a
+## mined rock stays mined). Rocks stand in the air row above the surface: the rig walks through
+## them and digs them by hand. A few always sit near the crash site.
 
 
 static func stamp(grid: WorldGrid, state: GameStateStore, spawn_x: int) -> int:
@@ -21,28 +22,33 @@ static func stamp(grid: WorldGrid, state: GameStateStore, spawn_x: int) -> int:
 			continue
 		var biome := SurfaceBiomeMap.biome_at_x(state.world_seed, posmod(x, w), w, pool, state.world_level)
 		var rich := rng.randf() < SurfaceVeinCatalog.RICH_CHANCE
-		if _vein(grid, state, rng, x, SurfaceVeinCatalog.tile_for_biome(biome), rich) > 0:
+		if _outcrop(grid, state, rng, x, SurfaceVeinCatalog.tile_for_biome(biome), rich) > 0:
 			placed += 1
 	return placed
 
 
-## Random walk from the surface row down and sideways. Returns cells placed.
-static func _vein(grid: WorldGrid, state: GameStateStore, rng: RandomNumberGenerator, x: int, tile: int,
+## A row of rocks along the ground from column x (a second tier on top of the middle ones when
+## rich). Returns rocks placed.
+static func _outcrop(grid: WorldGrid, state: GameStateStore, rng: RandomNumberGenerator, x: int, tile: int,
 		rich: bool) -> int:
-	var surf := DiscoveryPlanner._surface(state, x)
 	var n := rng.randi_range(SurfaceVeinCatalog.SIZE.x, SurfaceVeinCatalog.SIZE.y)
-	if rich:
-		n *= SurfaceVeinCatalog.RICH_SIZE_MULT
-	var c := Vector2i(x, surf)
 	var done := 0
-	var art_at := rng.randi_range(1, maxi(n - 1, 1)) if rich else -1
 	for i in n:
-		var cell := Vector2i(posmod(c.x, grid.width), c.y)
-		if not grid.chunks.changes.has(cell):
-			DiscoveryPlanner._put(grid, c.x, c.y, WorldTiles.ARTIFACT if i == art_at else tile)
+		var cx := x + i
+		var surf := DiscoveryPlanner._surface(state, cx)
+		if not _open_ground(grid, cx, surf):
+			continue
+		DiscoveryPlanner._put(grid, cx, surf - 1, tile)
+		done += 1
+		if rich and i > 0 and i < n - 1 and grid.get_effective(posmod(cx, grid.width), surf - 2) == WorldTiles.AIR:
+			DiscoveryPlanner._put(grid, cx, surf - 2, tile)
 			done += 1
-		var step := rng.randi_range(0, 3)
-		c += [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 1)][step]
-		var s2 := DiscoveryPlanner._surface(state, c.x)
-		c.y = clampi(c.y, s2, s2 + SurfaceVeinCatalog.DEPTH)
 	return done
+
+
+## Solid ground at `surf` with open air straight above it.
+static func _open_ground(grid: WorldGrid, x: int, surf: int) -> bool:
+	var cx := posmod(x, grid.width)
+	var below := grid.get_effective(cx, surf)
+	var above := grid.get_effective(cx, surf - 1)
+	return WorldTiles.is_solid(below) and not WorldTiles.is_hull(below) and above == WorldTiles.AIR

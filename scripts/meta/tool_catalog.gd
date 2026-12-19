@@ -1,6 +1,6 @@
 extends Object
 class_name ToolCatalog
-## Dig-tool specials by dig_level (Hands=0 ... Singularity=5).
+## Dig-tool specials by dig_level (Stub Drill=0 ... Singularity=5).
 
 
 ## Extra HP chips per successful dig hit (Resonance+).

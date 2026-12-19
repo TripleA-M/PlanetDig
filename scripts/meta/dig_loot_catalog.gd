@@ -31,7 +31,7 @@ static func tile_item(atlas_x: int) -> String:
 
 ## Every item id the world can hand out without crafting (verify_items reachability).
 static func source_items() -> Array[String]:
-	var out: Array[String] = [ItemCatalog.ORE, ItemCatalog.SCRAP]
+	var out: Array[String] = [ItemCatalog.ORE, ItemCatalog.SCRAP, ItemCatalog.CREDITS]
 	for id in TILE_ITEMS.values():
 		out.append(str(id))
 	out.append_array(EVENT_ITEMS)

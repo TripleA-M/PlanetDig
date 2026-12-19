@@ -8,7 +8,7 @@ static func entries() -> Array[Dictionary]:
 	return [
 		{
 			"id": "start_pickaxe",
-			"name": "Start with Pickaxe",
+			"name": "Start with Drill Mk I",
 			"desc": "Begin every run at tool tier 1",
 			"shard_cost": 3,
 			"essence_cost": 0,

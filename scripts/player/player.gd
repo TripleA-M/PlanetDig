@@ -23,6 +23,8 @@ var _fall_speed: float = 0.0
 var _juice: PlayerJuice
 var _air_jumps_left: int = 0
 const AIR_JUMP_MULT := 0.88
+## Fall speed cap (px/s): keeps the body slower than terrain streaming and collision building.
+const MAX_FALL_SPEED := 520.0
 
 ## Emitted on touchdown with the downward speed at impact (fall damage, FX).
 signal landed(fall_speed: float)
@@ -47,7 +49,8 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor() and Input.is_action_pressed("move_down"):
 		g *= fast_fall_mult
 	if not is_on_floor():
-		velocity.y += g * delta
+		velocity.y = minf(velocity.y + g * delta, MAX_FALL_SPEED)
+	FXLibrary.hit_stop_watchdog()
 
 	var speed_m := 1.0
 	var st := GameStateStore.get_state()

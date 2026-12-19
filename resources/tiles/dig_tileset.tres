@@ -25,6 +25,10 @@
 [ext_resource type="Texture2D" uid="uid://bfrgvcbuoue27" path="res://art/tiles/veins/frost_vein.png" id="23_frost_vein"]
 [ext_resource type="Texture2D" uid="uid://bmgsmuukqwjt7" path="res://art/tiles/veins/ember_vein.png" id="24_ember_vein"]
 [ext_resource type="Texture2D" uid="uid://bwqus53u3ox3o" path="res://art/tiles/veins/fused_glass.png" id="25_fused_glass"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/copper_rock.png" id="26_rock_copper"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/scrap_rock.png" id="27_rock_scrap"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/frost_rock.png" id="28_rock_frost"]
+[ext_resource type="Texture2D" path="res://art/tiles/rocks/ember_rock.png" id="29_rock_ember"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_dig"]
 texture = ExtResource("1_atlas")
@@ -4286,6 +4290,38 @@ texture_region_size = Vector2i(32, 32)
 0:63/0 = 0
 0:63/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
 
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_copper_rock"]
+texture = ExtResource("26_rock_copper")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_scrap_rock"]
+texture = ExtResource("27_rock_scrap")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_frost_rock"]
+texture = ExtResource("28_rock_frost")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_ember_rock"]
+texture = ExtResource("29_rock_ember")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:1/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+
 [resource]
 tile_size = Vector2i(32, 32)
 physics_layer_0/collision_layer = 1
@@ -4314,3 +4350,7 @@ sources/21 = SubResource("TileSetAtlasSource_scrap_vein")
 sources/22 = SubResource("TileSetAtlasSource_frost_vein")
 sources/23 = SubResource("TileSetAtlasSource_ember_vein")
 sources/24 = SubResource("TileSetAtlasSource_fused_glass")
+sources/25 = SubResource("TileSetAtlasSource_copper_rock")
+sources/26 = SubResource("TileSetAtlasSource_scrap_rock")
+sources/27 = SubResource("TileSetAtlasSource_frost_rock")
+sources/28 = SubResource("TileSetAtlasSource_ember_rock")

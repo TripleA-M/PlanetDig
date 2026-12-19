@@ -534,6 +534,12 @@ static func hit_stop(host: Node, seconds: float) -> void:
 	_arm_hit_stop_restore(host.get_tree(), dur)
 
 
+## Safety net, called every physics tick: if a restore timer was lost, never stay in slow motion.
+static func hit_stop_watchdog() -> void:
+	if Engine.time_scale < 1.0 and Time.get_ticks_msec() > _hit_stop_until_ms + 250:
+		Engine.time_scale = 1.0
+
+
 ## The timer counts frame deltas, which can run a few ms behind the wall clock; a timer that
 ## fires "early" used to skip the restore and leave the game in slow motion for good.
 ## Now it re-arms for whatever is left, and only the last one restores.
